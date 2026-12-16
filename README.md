@@ -100,6 +100,7 @@ Optionally, clone the repository on Windows instead of using `\\wsl.localhost` i
 
 - The plugin runs `gh` on the server side in the session directory (`session.directory`). It requires `gh` to be available in the environment where OpenCode's server runs.
 - Draft inline comments are kept in the window's memory until submitted; closing/reloading the window discards unsubmitted drafts.
+- Loaded PR files, threads, and conversation data are cached per session directory while the plugin stays loaded, so switching side-panel tabs shows the previous data immediately; stale data refreshes in the background and Refresh always reloads.
 - The diff view is a lightweight plain-text diff (no syntax highlighting).
 - Only the PR associated with the current branch is detected (`gh pr view`); there is no PR picker for arbitrary PRs.
 - OpenCode Desktop only loads GUI plugins from its own local server. When the Desktop app is connected to another server (for example Windows Desktop with a WSL or SSH server), configure the plugin in both the Desktop's own global `opencode.json(c)` (for the GUI part, using a path the Desktop's local server can read) and the session server's global `opencode.json(c)` (for the server/RPC part). The panel and composer pill call the session's server through its own client, so `gh` and repository paths run on the server that hosts the session.

@@ -1,17 +1,13 @@
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { createMemo, For, Show } from "solid-js"
 import type { MountedSession, PanelTab, SessionScreen } from "@opencode/plugin/gui"
 import { createKeyed, usePlugin } from "@opencode/plugin/gui"
-import {
-  GhReviewRpc,
-  type ConversationResult,
-  type FilesResult,
-  type IssueComment,
-  type PrError,
-  type PrFile,
-  type PrReview,
-  type PrSummary,
-  type ReviewThread,
-  type ThreadsResult,
+import type {
+  IssueComment,
+  PrError,
+  PrFile,
+  PrReview,
+  PrSummary,
+  ReviewThread,
 } from "../rpc"
 import type { definition } from "./definition"
 import { ChecksTab } from "./checks"
@@ -33,8 +29,14 @@ import { ReviewDialog } from "./review-dialog"
 import {
   draftKey,
   draftsFor,
-  ensureSummary,
+  ensureReview,
+  reviewFor,
+  reviewScope,
+  reviewUiFor,
+  setActiveReviewTab,
+  setSelectedReviewPath,
   summaryFor,
+  type ReviewTab,
 } from "./state"
 
 interface PrPanelProps {
@@ -43,15 +45,12 @@ interface PrPanelProps {
   tab: PanelTab
 }
 
-type PanelTabId = "files" | "conversation" | "checks" | "commits"
+type PanelTabId = ReviewTab
 
-function clientError(error: unknown): PrError {
-  return {
-    code: "unknown",
-    message: error instanceof Error ? error.message : String(error),
-    hint: "Check that the OpenCode server is running and try again.",
-  }
-}
+const EMPTY_FILES: PrFile[] = []
+const EMPTY_THREADS: ReviewThread[] = []
+const EMPTY_COMMENTS: IssueComment[] = []
+const EMPTY_REVIEWS: PrReview[] = []
 
 function reviewerIcon(state: string) {
   switch (state) {
@@ -69,117 +68,37 @@ function reviewerIcon(state: string) {
 export function PrPanel(props: PrPanelProps) {
   const ctx = usePlugin<typeof definition>()
   const ui = ctx.ui
+  const serverId = () => props.session.server.id
   const directory = () => props.session.directory
   const client = () => props.session.server.client
 
-  const [activeTab, setActiveTab] = createSignal<PanelTabId>("files")
-  const [selectedPath, setSelectedPath] = createSignal<string | null>(null)
-  const [files, setFiles] = createSignal<PrFile[]>([])
-  const [threads, setThreads] = createSignal<ReviewThread[]>([])
-  const [comments, setComments] = createSignal<IssueComment[]>([])
-  const [reviews, setReviews] = createSignal<PrReview[]>([])
-  const [filesError, setFilesError] = createSignal<PrError | null>(null)
-  const [threadsError, setThreadsError] = createSignal<PrError | null>(null)
-  const [conversationError, setConversationError] = createSignal<PrError | null>(null)
-  const [reviewLoading, setReviewLoading] = createSignal(false)
-  const [reviewLoaded, setReviewLoaded] = createSignal(false)
+  const entry = () => summaryFor(serverId(), directory())
+  const pr = () => entry()?.pr ?? null
+  const review = () => reviewFor(serverId(), directory())
+  const uiState = () => reviewUiFor(serverId(), directory())
+  const activeTab = () => uiState().activeTab
+  const selectedPath = () => uiState().selectedPath
+  const setActiveTab = (tab: PanelTabId) => setActiveReviewTab(serverId(), directory(), tab)
+  const setSelectedPath = (path: string | null) => setSelectedReviewPath(serverId(), directory(), path)
 
-  let sequence = 0
-  let currentPrKey = ""
-
-  const clearReviewData = () => {
-    setFiles([])
-    setThreads([])
-    setComments([])
-    setReviews([])
-    setFilesError(null)
-    setThreadsError(null)
-    setConversationError(null)
-    setReviewLoaded(false)
-  }
-
-  const loadAll = async (dir: string, force: boolean) => {
-    const mySequence = ++sequence
-    setReviewLoading(true)
-    const entry = await ensureSummary(props.session.server, dir, force)
-    if (mySequence !== sequence) return
-
-    const pr = entry.pr
-    if (!pr) {
-      currentPrKey = ""
-      clearReviewData()
-      setReviewLoading(false)
-      setSelectedPath(null)
-      return
-    }
-
-    const nextKey = `${dir}\n${pr.number}\n${pr.headSha}`
-    if (nextKey !== currentPrKey) {
-      currentPrKey = nextKey
-      clearReviewData()
-      setSelectedPath(null)
-    }
-
-    const rpc = props.session.server.client.rpc(GhReviewRpc)
-    const [filesResult, threadsResult, conversationResult] = await Promise.all([
-      rpc
-        .files({ directory: dir, number: pr.number })
-        .catch((error): FilesResult => ({ ok: false, error: clientError(error) })),
-      rpc
-        .threads({ directory: dir, number: pr.number })
-        .catch((error): ThreadsResult => ({ ok: false, error: clientError(error) })),
-      rpc
-        .conversation({ directory: dir, number: pr.number })
-        .catch((error): ConversationResult => ({ ok: false, error: clientError(error) })),
-    ])
-    if (mySequence !== sequence) return
-
-    if (filesResult.ok) {
-      setFiles(filesResult.files)
-      setFilesError(null)
-      const selected = selectedPath()
-      if (!selected || !filesResult.files.some((file) => file.path === selected)) {
-        setSelectedPath(filesResult.files[0]?.path ?? null)
-      }
-    } else {
-      setFilesError(filesResult.error)
-    }
-
-    if (threadsResult.ok) {
-      setThreads(threadsResult.threads)
-      setThreadsError(null)
-    } else {
-      setThreadsError(threadsResult.error)
-    }
-
-    if (conversationResult.ok) {
-      setComments(conversationResult.comments)
-      setReviews(conversationResult.reviews)
-      setConversationError(null)
-    } else {
-      setConversationError(conversationResult.error)
-    }
-
-    setReviewLoaded(true)
-    setReviewLoading(false)
-  }
+  const files = () => review()?.files ?? EMPTY_FILES
+  const threads = () => review()?.threads ?? EMPTY_THREADS
+  const comments = () => review()?.comments ?? EMPTY_COMMENTS
+  const reviews = () => review()?.reviews ?? EMPTY_REVIEWS
+  const filesError = () => review()?.filesError ?? null
+  const threadsError = () => review()?.threadsError ?? null
+  const conversationError = () => review()?.conversationError ?? null
+  const reviewLoading = () => review()?.loading ?? true
+  const reviewLoaded = () => review()?.loaded ?? false
 
   createKeyed(
-    () => props.session.directory,
-    (dir) => {
-      setSelectedPath(null)
-      currentPrKey = ""
-      clearReviewData()
-      void loadAll(dir, true)
-      onCleanup(() => {
-        sequence++
-      })
+    () => reviewScope(props.session.server.id, props.session.directory),
+    () => {
+      void ensureReview(props.session.server, props.session.directory, false)
     },
   )
 
-  const reload = (force = true) => loadAll(directory(), force)
-  const entry = () => summaryFor(props.session.server.id, directory())
-  const pr = () => entry()?.pr ?? null
+  const reload = (force = true) => ensureReview(props.session.server, directory(), force)
   const prDraftKey = createMemo(() => {
     const current = pr()
     return current ? draftKey(props.session.server.id, directory(), current.number) : ""
@@ -206,7 +125,8 @@ export function PrPanel(props: PrPanelProps) {
     const current = pr()
     if (!current) return
     const dir = directory()
-    const key = draftKey(props.session.server.id, dir, current.number)
+    const server = props.session.server
+    const key = draftKey(server.id, dir, current.number)
     ctx.dialogs.open((dialog) => (
       <ReviewDialog
         ctx={ctx}
@@ -215,7 +135,7 @@ export function PrPanel(props: PrPanelProps) {
         pr={current}
         draftKey={key}
         close={dialog.close}
-        onSubmitted={() => loadAll(dir, true)}
+        onSubmitted={() => ensureReview(server, dir, true)}
       />
     ))
   }
