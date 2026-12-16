@@ -13,7 +13,7 @@ A local GUI plugin for OpenCode Desktop that adds a full GitHub pull request rev
     - Inline review threads anchored to diff lines; resolved threads collapse and can be shown/hidden; outdated threads are listed separately.
     - Reply to a thread, resolve/unresolve it, or ask the agent to address it.
     - Hover a line and click `+` to add a pending inline comment draft. Drafts can be edited/removed before submitting.
-    - **Open in Review** button uses the built-in review plugin's `review.changes` contract to focus the file there.
+    - **Open in Review** button opens the built-in Review panel tab and focuses the file there via the `review.changes` contract.
   - **Conversation tab**: PR description, review events (approved / changes requested / commented), issue comments, and a box to post a new conversation comment. Comments have an "Ask agent about this comment" action.
   - **Checks tab**: check runs and statuses with links to details.
   - **Commits tab**: commits in the PR with links to GitHub.

@@ -75,7 +75,11 @@ export function FilesTab(props: FilesTabProps) {
     const file = current()
     if (!file) return
     const live = changes()
-    if (live.status === "active") live.value.focus(props.session, file.path)
+    if (live.status !== "active") return
+    // `focus` only updates the review panel's state and opens the side region if it is closed.
+    // Since our PR panel already has the side region open, also show the review panel itself.
+    live.value.open(props.session)
+    live.value.focus(props.session, file.path)
   }
 
   return (
