@@ -1,4 +1,4 @@
-import type { Context } from "@opencode/plugin/gui"
+import type { ServerRef } from "@opencode/plugin/gui"
 import { createStore } from "solid-js/store"
 import { GhReviewRpc, type PrError, type PrSummary, type SummaryResult } from "../rpc"
 
@@ -12,8 +12,12 @@ export interface SummaryEntry {
 const [summaries, setSummaries] = createStore<Record<string, SummaryEntry | undefined>>({})
 const inflight = new Map<string, Promise<SummaryEntry>>()
 
-export function summaryFor(directory: string): SummaryEntry | undefined {
-  return summaries[directory]
+export function summaryScope(serverId: string, directory: string): string {
+  return `${serverId}\n${directory}`
+}
+
+export function summaryFor(serverId: string, directory: string): SummaryEntry | undefined {
+  return summaries[summaryScope(serverId, directory)]
 }
 
 function rpcFailure(error: unknown): SummaryResult {
@@ -31,17 +35,22 @@ function rpcFailure(error: unknown): SummaryResult {
  * Loads (or reuses) the pull request summary for a session directory. Updates the shared
  * reactive store so the panel and the composer pill stay in sync.
  */
-export function ensureSummary(client: Context["client"], directory: string, force = false): Promise<SummaryEntry> {
-  const existing = summaries[directory]
+export function ensureSummary(
+  server: Pick<ServerRef, "id" | "client">,
+  directory: string,
+  force = false,
+): Promise<SummaryEntry> {
+  const scope = summaryScope(server.id, directory)
+  const existing = summaries[scope]
   if (!force && existing && !existing.loading) {
     if (existing.pr && Date.now() - existing.fetchedAt < 60_000) return Promise.resolve(existing)
     if (existing.error && Date.now() - existing.fetchedAt < 10_000) return Promise.resolve(existing)
   }
-  const active = inflight.get(directory)
+  const active = inflight.get(scope)
   if (active) return active
 
   const previous = existing?.pr ?? null
-  setSummaries(directory, {
+  setSummaries(scope, {
     loading: true,
     pr: previous,
     error: null,
@@ -51,27 +60,27 @@ export function ensureSummary(client: Context["client"], directory: string, forc
   const task = (async (): Promise<SummaryEntry> => {
     let result: SummaryResult
     try {
-      result = await client.rpc(GhReviewRpc).summary({ directory })
+      result = await server.client.rpc(GhReviewRpc).summary({ directory })
     } catch (error) {
       result = rpcFailure(error)
     }
     const entry: SummaryEntry = result.ok
       ? { loading: false, pr: result.pr, error: null, fetchedAt: Date.now() }
       : { loading: false, pr: previous, error: result.error, fetchedAt: Date.now() }
-    setSummaries(directory, entry)
+    setSummaries(scope, entry)
     return entry
   })().finally(() => {
-    inflight.delete(directory)
+    inflight.delete(scope)
   })
 
-  inflight.set(directory, task)
+  inflight.set(scope, task)
   return task
 }
 
 /** Starts a background summary load without throwing. */
-export function scheduleSummary(client: Context["client"], directory: string): void {
+export function scheduleSummary(server: Pick<ServerRef, "id" | "client">, directory: string): void {
   if (!directory) return
-  void ensureSummary(client, directory, false).catch(() => {})
+  void ensureSummary(server, directory, false).catch(() => {})
 }
 
 export interface DraftComment {
@@ -85,8 +94,8 @@ export interface DraftComment {
 
 const [drafts, setDrafts] = createStore<Record<string, DraftComment[]>>({})
 
-export function draftKey(directory: string, number: number): string {
-  return `${directory}\n${number}`
+export function draftKey(serverId: string, directory: string, number: number): string {
+  return `${serverId}\n${directory}\n${number}`
 }
 
 export function draftsFor(key: string): DraftComment[] {

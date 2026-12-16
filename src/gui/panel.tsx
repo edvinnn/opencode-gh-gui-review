@@ -70,6 +70,7 @@ export function PrPanel(props: PrPanelProps) {
   const ctx = usePlugin<typeof definition>()
   const ui = ctx.ui
   const directory = () => props.session.directory
+  const client = () => props.session.server.client
 
   const [activeTab, setActiveTab] = createSignal<PanelTabId>("files")
   const [selectedPath, setSelectedPath] = createSignal<string | null>(null)
@@ -100,7 +101,7 @@ export function PrPanel(props: PrPanelProps) {
   const loadAll = async (dir: string, force: boolean) => {
     const mySequence = ++sequence
     setReviewLoading(true)
-    const entry = await ensureSummary(ctx.client, dir, force)
+    const entry = await ensureSummary(props.session.server, dir, force)
     if (mySequence !== sequence) return
 
     const pr = entry.pr
@@ -119,17 +120,15 @@ export function PrPanel(props: PrPanelProps) {
       setSelectedPath(null)
     }
 
+    const rpc = props.session.server.client.rpc(GhReviewRpc)
     const [filesResult, threadsResult, conversationResult] = await Promise.all([
-      ctx.client
-        .rpc(GhReviewRpc)
+      rpc
         .files({ directory: dir, number: pr.number })
         .catch((error): FilesResult => ({ ok: false, error: clientError(error) })),
-      ctx.client
-        .rpc(GhReviewRpc)
+      rpc
         .threads({ directory: dir, number: pr.number })
         .catch((error): ThreadsResult => ({ ok: false, error: clientError(error) })),
-      ctx.client
-        .rpc(GhReviewRpc)
+      rpc
         .conversation({ directory: dir, number: pr.number })
         .catch((error): ConversationResult => ({ ok: false, error: clientError(error) })),
     ])
@@ -179,11 +178,11 @@ export function PrPanel(props: PrPanelProps) {
   )
 
   const reload = (force = true) => loadAll(directory(), force)
-  const entry = () => summaryFor(directory())
+  const entry = () => summaryFor(props.session.server.id, directory())
   const pr = () => entry()?.pr ?? null
   const prDraftKey = createMemo(() => {
     const current = pr()
-    return current ? draftKey(directory(), current.number) : ""
+    return current ? draftKey(props.session.server.id, directory(), current.number) : ""
   })
   const draftCount = createMemo(() => {
     const key = prDraftKey()
@@ -207,10 +206,11 @@ export function PrPanel(props: PrPanelProps) {
     const current = pr()
     if (!current) return
     const dir = directory()
-    const key = draftKey(dir, current.number)
+    const key = draftKey(props.session.server.id, dir, current.number)
     ctx.dialogs.open((dialog) => (
       <ReviewDialog
         ctx={ctx}
+        client={client()}
         directory={dir}
         pr={current}
         draftKey={key}
@@ -321,6 +321,7 @@ export function PrPanel(props: PrPanelProps) {
               </Show>
               <Show when={activeTab() === "conversation"}>
                 <ConversationTab
+                  client={client()}
                   directory={directory()}
                   pr={currentPr()}
                   comments={comments()}

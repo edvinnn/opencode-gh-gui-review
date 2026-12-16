@@ -12,11 +12,11 @@ import {
 import type { definition } from "./definition"
 import { summarizeChecks } from "./format"
 import { PrPanel } from "./panel"
-import { scheduleSummary, summaryFor } from "./state"
+import { scheduleSummary, summaryFor, summaryScope } from "./state"
 import panelCss from "./styles.css?inline"
 
 function PrTabLabel(props: { session: MountedSession }) {
-  const pr = () => summaryFor(props.session.directory)?.pr ?? null
+  const pr = () => summaryFor(props.session.server.id, props.session.directory)?.pr ?? null
   return (
     <span class="ghr-tab-trigger" title={pr() ? `Pull request #${pr()!.number}` : "Pull request"}>
       {pr() ? `#${pr()!.number}` : "PR"}
@@ -89,10 +89,15 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
   )
 
   // Load the current session's PR summary so the composer pill can appear without opening the panel.
+  // Call the RPC on the session's own server so sessions hosted by a remote/WSL server use that server's gh CLI and paths.
   createKeyed(
-    () => ctx.sessions.current()?.directory,
-    (directory) => {
-      if (directory) scheduleSummary(ctx.client, directory)
+    () => {
+      const session = ctx.sessions.current()
+      return session ? summaryScope(session.server.id, session.directory) : undefined
+    },
+    () => {
+      const session = ctx.sessions.current()
+      if (session) scheduleSummary(session.server, session.directory)
     },
   )
 
@@ -100,10 +105,11 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
     id: "pr",
     order: 20,
     show: (input) => {
-      const directory = input.session.directory
-      const entry = summaryFor(directory)
+      const session = input.session
+      const directory = session.directory
+      const entry = summaryFor(session.server.id, directory)
       if (!entry) {
-        queueMicrotask(() => scheduleSummary(ctx.client, directory))
+        queueMicrotask(() => scheduleSummary(session.server, directory))
         return undefined
       }
       const pr = entry.pr

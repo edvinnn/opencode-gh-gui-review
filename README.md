@@ -72,6 +72,7 @@ Then check **Settings → Extensions → Plugins** in Desktop: `gh-review` shoul
 - Draft inline comments are kept in the window's memory until submitted; closing/reloading the window discards unsubmitted drafts.
 - The diff view is a lightweight plain-text diff (no syntax highlighting).
 - Only the PR associated with the current branch is detected (`gh pr view`); there is no PR picker for arbitrary PRs.
+- OpenCode Desktop only loads GUI plugins from its own local server. When the Desktop app is connected to another server (for example Windows Desktop with a WSL or SSH server), configure the plugin in both the Desktop's own global `opencode.json(c)` (for the GUI part, using a path the Desktop's local server can read) and the session server's global `opencode.json(c)` (for the server/RPC part). The panel and composer pill call the session's server through its own client, so `gh` and repository paths run on the server that hosts the session.
 - Inline comments are single-line anchored; multi-line ranges are not exposed in the UI yet (the RPC supports `startLine`/`startSide` for future use).
 - Review submission errors from GitHub (for example approving your own PR or missing permissions) are shown in the review dialog.
 - This is a local personal plugin (`private: true`), not published to npm.
