@@ -6,7 +6,7 @@ A local GUI plugin for OpenCode Desktop that adds a full GitHub pull request rev
 
 - **Composer pill**: shows the current branch's PR (`#number title`) with check status; click for actions or to open the review panel.
 - **Pull request panel** (side panel tab):
-  - **Header**: PR number, title, state (open/draft/merged/closed), conflicts, author, `head → base` branches, fork badge, size/commit stats, check summary, review decision, labels, reviewers, refresh, open on GitHub.
+  - **Header**: PR number, title, state (open/draft/merged/closed), conflicts, author, `head → base` branches, fork badge, size/commit stats, check summary, review decision, labels, reviewers, refresh, copy link, open on GitHub.
   - **Files tab**:
     - File list with filter, status badges, add/delete counts, rename info, and unresolved thread counts.
     - Built-in diff view for the PR patches (hunk headers, old/new line numbers, additions/deletions).

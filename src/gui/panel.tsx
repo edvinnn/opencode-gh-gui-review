@@ -385,6 +385,21 @@ function PrHeader(props: {
             onClick={props.onRefresh}
           />
         </ui.Tooltip>
+        <ui.Tooltip value="Copy link">
+          <ui.IconButton
+            icon="copy"
+            label="Copy pull request link"
+            size="small"
+            variant="ghost"
+            onClick={async () => {
+              await ctx.system.copy(props.pr.url)
+              ctx.toast.show({
+                title: "Link copied",
+                description: props.pr.url,
+              })
+            }}
+          />
+        </ui.Tooltip>
         <ui.Tooltip value="Open on GitHub">
           <ui.IconButton
             icon="outline-arrow-up-right"
