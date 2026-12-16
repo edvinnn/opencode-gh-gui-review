@@ -22,7 +22,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Install matrix SDK version
-        run: npm install --no-save --package-lock=false @opencode/plugin@${{ matrix.sdk }}
+        run: npm install --no-save @opencode/plugin@${{ matrix.sdk }}
       - run: npm ls @opencode/plugin
       - run: npm run typecheck
       - run: npm test
