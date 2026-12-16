@@ -1,0 +1,31 @@
+name: SDK compatibility
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # daily; adjust as you like
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ["2.5.1", "latest"] # minimum supported, latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install matrix SDK version
+        run: npm install --no-save --package-lock=false @opencode/plugin@${{ matrix.sdk }}
+      - run: npm ls @opencode/plugin
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Verify GUI bundle exists
+        run: test -f dist/gui-experimental.cjs
