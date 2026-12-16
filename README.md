@@ -16,7 +16,7 @@ A local GUI plugin for OpenCode Desktop that adds a full GitHub pull request rev
     - Inline review threads anchored to diff lines; resolved threads collapse and can be shown/hidden; outdated threads are listed separately.
     - Reply to a thread, resolve/unresolve it, or ask the agent to address it.
     - Hover a line and click `+` to add a pending inline comment draft. Drafts can be edited/removed before submitting.
-    - **Open in Review** button opens the built-in Review panel tab and focuses the file there via the `review.changes` contract.
+    - **Open in Review tab** button opens the built-in Review panel tab and focuses the file there via the `review.changes` contract.
   - **Conversation tab**: PR description, review events (approved / changes requested / commented), issue comments, and a box to post a new conversation comment. Comments have an "Ask agent about this comment" action.
   - **Checks tab**: check runs and statuses with links to details.
   - **Commits tab**: commits in the PR with links to GitHub.
@@ -95,7 +95,7 @@ Optionally, clone the repository on Windows instead of using `\\wsl.localhost` i
    - Side panel **+** menu → **Pull request**.
    - Command palette → **Open pull request review** (default keybind `Ctrl/Cmd+Alt+P`, changeable in Settings → Shortcuts).
    - Type `/pr` in the composer.
-4. In **Files**, click a line's `+` button (appears on hover in the gutter) to add an inline comment draft. Click **Review** in the header to submit a `Comment`, `Approve`, or `Request changes` review with your drafts.
+4. In **Files**, click a line's `+` button (appears on hover in the gutter) to add an inline comment draft. Click **Submit review** in the header to submit a `Comment`, `Approve`, or `Request changes` review with your drafts.
 5. Use **Reply**, **Resolve/Unresolve**, and the conversation composer to interact with existing PR discussions.
 6. Use **Ask agent to review** or **Ask agent** in a thread/comment to put a prompt into the composer; edit it if you like and press Enter. The agent is told to run `gh` itself for the full PR data.
 

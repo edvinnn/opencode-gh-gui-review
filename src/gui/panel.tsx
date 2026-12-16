@@ -406,7 +406,7 @@ function PrHeader(props: {
           Ask agent to review
         </ui.Button>
         <ui.Button size="small" variant="neutral" icon="review" onClick={props.onOpenReview}>
-          {props.draftCount > 0 ? `Review (${props.draftCount} draft${props.draftCount === 1 ? "" : "s"})` : "Review"}
+          {props.draftCount > 0 ? `Submit review (${props.draftCount} draft${props.draftCount === 1 ? "" : "s"})` : "Submit review"}
         </ui.Button>
       </div>
     </header>

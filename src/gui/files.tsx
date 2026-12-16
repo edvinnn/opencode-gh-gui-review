@@ -243,7 +243,7 @@ export function FilesTab(props: FilesTabProps) {
                     disabled={file().status === "removed"}
                     onClick={openInReview}
                   >
-                    Open in Review
+                    Open in Review tab
                   </ui.Button>
                 </Show>
               </div>
