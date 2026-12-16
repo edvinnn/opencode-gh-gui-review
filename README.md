@@ -2,6 +2,9 @@
 
 A local GUI plugin for OpenCode Desktop that adds a full GitHub pull request review experience alongside the built-in Review tab. It detects the pull request for the session branch with the GitHub CLI (`gh`) and lets you inspect the PR and participate in its review without leaving OpenCode.
 
+<img width="1264" height="975" alt="Screenshot 2026-12-16 at 19 30 06" src="https://github.com/user-attachments/assets/172e58e8-d5b9-4864-bf4c-027b77aadddc" />
+
+
 ## Features
 
 - **Composer pill**: shows the current branch's PR (`#number title`) with check status; click for actions or to open the review panel.
