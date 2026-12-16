@@ -14,6 +14,7 @@ const REVIEW_EVENTS: { value: ReviewEvent; label: string }[] = [
 
 interface ReviewDialogProps {
   ctx: Context
+  client: Context["client"]
   directory: string
   pr: PrSummary
   draftKey: string
@@ -69,7 +70,7 @@ export function ReviewDialog(props: ReviewDialogProps) {
     setBusy(true)
     setError(null)
     try {
-      const result = await props.ctx.client.rpc(GhReviewRpc).submitReview({
+      const result = await props.client.rpc(GhReviewRpc).submitReview({
         directory: props.directory,
         number: props.pr.number,
         commitId: props.pr.headSha,

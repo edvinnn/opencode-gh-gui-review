@@ -257,6 +257,7 @@ export function FilesTab(props: FilesTabProps) {
 
               <div class="ghr-diff-scroll">
                 <DiffContent
+                  client={props.session.server.client}
                   directory={props.directory}
                   pr={props.pr}
                   file={file()}
@@ -276,6 +277,7 @@ export function FilesTab(props: FilesTabProps) {
 }
 
 function DiffContent(props: {
+  client: MountedSession["server"]["client"]
   directory: string
   pr: PrSummary
   file: PrFile
@@ -434,6 +436,7 @@ function DiffContent(props: {
                       <For each={threadsAt(leftKey())}>
                         {(thread) => (
                           <ThreadCard
+                            client={props.client}
                             directory={props.directory}
                             pr={props.pr}
                             thread={thread}
@@ -445,6 +448,7 @@ function DiffContent(props: {
                       <For each={threadsAt(rightKey())}>
                         {(thread) => (
                           <ThreadCard
+                            client={props.client}
                             directory={props.directory}
                             pr={props.pr}
                             thread={thread}
@@ -499,6 +503,7 @@ function DiffContent(props: {
           <For each={outdatedVisible()}>
             {(thread) => (
               <ThreadCard
+                client={props.client}
                 directory={props.directory}
                 pr={props.pr}
                 thread={thread}

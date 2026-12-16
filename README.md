@@ -53,6 +53,36 @@ OpenCode Desktop reads GUI plugin entries from your **global** `opencode.jsonc` 
 
 Then check **Settings → Extensions → Plugins** in Desktop: `gh-review` should appear and be active. If it is not listed, make sure `dist/gui-experimental.cjs` exists (run `npm run build`) and that the config is the global one.
 
+### Windows Desktop with a WSL server
+
+OpenCode Desktop only loads GUI plugins from its own local server. When Desktop runs on Windows and the session is hosted by an OpenCode server inside WSL, configure the plugin in **both** global configs:
+
+1. **Windows (Desktop's own server)** — `C:\Users\<you>\.config\opencode\opencode.jsonc`, using a path the Windows server can read. Either clone the repository on Windows, or point to the WSL copy through `\\wsl.localhost\<Distro>\...`. Remember to escape every backslash in JSON:
+
+   ```jsonc
+   {
+     "$schema": "https://opencode.ai/config.json",
+     "plugins": [
+       "\\\\wsl.localhost\\Ubuntu\\home\\<user>\\projects\\opencode-gh-gui-review"
+     ]
+   }
+   ```
+
+   A single-backslash path like `"\\wsl.localhost\Ubuntu\..."` is invalid JSON and makes OpenCode reject the whole config file.
+
+2. **WSL server (the session's server)** — `~/.config/opencode/opencode.jsonc` inside WSL, with the normal Linux path:
+
+   ```jsonc
+   {
+     "$schema": "https://opencode.ai/config.json",
+     "plugins": ["/home/<user>/projects/opencode-gh-gui-review"]
+   }
+   ```
+
+Run `npm install && npm run build` once; the Vite output in `dist/gui-experimental.cjs` is plain cross-platform JavaScript and can be built inside WSL even when the Windows server reads it over the UNC path. `gh` only needs to be installed and authenticated inside WSL, where the session server runs, because the panel's RPC calls target the session's server. Reload the Desktop window after changing the config or rebuilding.
+
+Optionally, clone the repository on Windows instead of using `\\wsl.localhost` if you want reliable file watching: the Windows server logs non-fatal `EISDIR` watcher errors when watching directories over UNC, so auto-reload of the GUI bundle may not work there.
+
 ## Usage
 
 1. Open a session in a git repository whose current branch has a PR on GitHub.
@@ -72,6 +102,7 @@ Then check **Settings → Extensions → Plugins** in Desktop: `gh-review` shoul
 - Draft inline comments are kept in the window's memory until submitted; closing/reloading the window discards unsubmitted drafts.
 - The diff view is a lightweight plain-text diff (no syntax highlighting).
 - Only the PR associated with the current branch is detected (`gh pr view`); there is no PR picker for arbitrary PRs.
+- OpenCode Desktop only loads GUI plugins from its own local server. When the Desktop app is connected to another server (for example Windows Desktop with a WSL or SSH server), configure the plugin in both the Desktop's own global `opencode.json(c)` (for the GUI part, using a path the Desktop's local server can read) and the session server's global `opencode.json(c)` (for the server/RPC part). The panel and composer pill call the session's server through its own client, so `gh` and repository paths run on the server that hosts the session.
 - Inline comments are single-line anchored; multi-line ranges are not exposed in the UI yet (the RPC supports `startLine`/`startSide` for future use).
 - Review submission errors from GitHub (for example approving your own PR or missing permissions) are shown in the review dialog.
 - This is a local personal plugin (`private: true`), not published to npm.

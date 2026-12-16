@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, Show } from "solid-js"
-import type { IconName } from "@opencode/plugin/gui"
+import type { Context, IconName } from "@opencode/plugin/gui"
 import { usePlugin } from "@opencode/plugin/gui"
 import { GhReviewRpc, type IssueComment, type PrError, type PrReview, type PrSummary } from "../rpc"
 import type { definition } from "./definition"
@@ -13,6 +13,7 @@ import {
 import { ErrorBlock } from "./files"
 
 interface ConversationTabProps {
+  client: Context["client"]
   directory: string
   pr: PrSummary
   comments: IssueComment[]
@@ -97,7 +98,7 @@ export function ConversationTab(props: ConversationTabProps) {
     setBusy(true)
     setError(null)
     try {
-      const result = await ctx.client.rpc(GhReviewRpc).addComment({
+      const result = await props.client.rpc(GhReviewRpc).addComment({
         directory: props.directory,
         number: props.pr.number,
         body: text,

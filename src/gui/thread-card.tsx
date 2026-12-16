@@ -1,12 +1,14 @@
 import { createSignal, For, onMount, Show } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import { GhReviewRpc, type PrSummary, type ReviewComment, type ReviewThread } from "../rpc"
+import type { Context } from "@opencode/plugin/gui"
 import type { definition } from "./definition"
 import { formatAbsoluteTime, formatPrError, formatRelativeTime, initials } from "./format"
 import { buildThreadPrompt } from "./prompts"
 import type { DraftComment } from "./state"
 
 interface ThreadCardProps {
+  client: Context["client"]
   directory: string
   pr: PrSummary
   thread: ReviewThread
@@ -32,7 +34,7 @@ export function ThreadCard(props: ThreadCardProps) {
     setBusy("reply")
     setError(null)
     try {
-      const result = await ctx.client.rpc(GhReviewRpc).replyToThread({
+      const result = await props.client.rpc(GhReviewRpc).replyToThread({
         directory: props.directory,
         number: props.pr.number,
         commentId: target.id,
@@ -57,7 +59,7 @@ export function ThreadCard(props: ThreadCardProps) {
     setBusy("resolve")
     setError(null)
     try {
-      const result = await ctx.client.rpc(GhReviewRpc).resolveThread({
+      const result = await props.client.rpc(GhReviewRpc).resolveThread({
         directory: props.directory,
         threadId: props.thread.id,
         resolved: !props.thread.isResolved,
