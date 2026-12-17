@@ -111,7 +111,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const key = state.scopeKey(scope);
         let current = fileUiByScope.get(key);
         if (!current) {
-            current = { showResolved: false, sidebarOpen: true, mobileList: true };
+            current = { showResolved: false, sidebarOpen: true, mobileList: true, wrapLines: false };
             fileUiByScope.set(key, current);
         }
         return current;
@@ -1419,10 +1419,11 @@ module.exports = plugin.defineWindow((ctx) => {
         );
     }
 
-    function renderDiffContent(view, scope, sessionId, pr, file, threads, prDraftKey, showResolved, diffPaneWidth) {
+    function renderDiffContent(view, scope, sessionId, pr, file, threads, prDraftKey, showResolved, diffPaneWidth, wrapLines) {
         const hunks = parsePatch(file.patch);
-        // Hunks are as wide as the longest code line (the pane scrolls horizontally), so cap
-        // inline review cards to the visible pane width instead of stretching them to the hunk.
+        // In unwrapped mode hunks are as wide as the longest code line (the pane scrolls
+        // horizontally), so cap inline review cards to the visible pane width instead of
+        // stretching them to the hunk.
         const attachmentMaxW = Math.max(200, Math.min(860, diffPaneWidth));
         const outdatedMaxW = Math.max(200, Math.min(784, diffPaneWidth));
         const anchors = new Set();
@@ -1518,7 +1519,7 @@ module.exports = plugin.defineWindow((ctx) => {
                         key: `row-${hunkIndex}-${rowIndex}`,
                         w: "full",
                         gap: 0,
-                        align: "center",
+                        align: wrapLines ? "start" : "center",
                         hoverGroup: true,
                         hover: "surface-hover",
                     };
@@ -1568,16 +1569,17 @@ module.exports = plugin.defineWindow((ctx) => {
                             }),
                             addButton,
                         ]),
-                        // The diff scrolls horizontally, so keep rows single-line: wrapping text in a
-                        // scrollX container makes hunk height depend on measured width and leaves a
-                        // large blank gap before the next hunk.
+                        // Unwrapped mode scrolls horizontally, so rows must stay single-line: wrapping
+                        // text in a scrollX container makes hunk height depend on measured width and
+                        // leaves a large blank gap before the next hunk. Wrap mode drops scrollX, so
+                        // rows can wrap at the real pane width without that mismatch.
                         ui.text(row.content || " ", {
                             grow: 1,
                             size: 12,
                             mono: true,
                             lineHeight: 18,
                             color: "text-base",
-                            noWrap: true,
+                            ...(wrapLines ? { wrap: true } : { noWrap: true }),
                             selectable: true,
                         }),
                     ];
@@ -1640,7 +1642,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 minH: 0,
                 minW: 0,
                 scrollY: true,
-                scrollX: true,
+                ...(wrapLines ? {} : { scrollX: true }),
             },
             children,
         );
@@ -1934,6 +1936,19 @@ module.exports = plugin.defineWindow((ctx) => {
             }
             toolbarChildren.push(
                 ui.button({
+                    key: "ghr-toggle-wrap",
+                    text: "Wrap lines",
+                    size: "small",
+                    variant: viewState.wrapLines ? "neutral" : "ghost",
+                    help: viewState.wrapLines ? "Disable line wrapping" : "Wrap long diff lines at the pane width",
+                    onPress: view.Handler(() => {
+                        viewState.wrapLines = !viewState.wrapLines;
+                        notify();
+                    }),
+                }),
+            );
+            toolbarChildren.push(
+                ui.button({
                     key: "ghr-open-in-review",
                     text: "Open in Review tab",
                     icon: "review",
@@ -1978,7 +1993,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 );
             }
             const diffPaneWidth = Math.max(0, props.width - (!mobile && sidebarVisible ? 257 : 0));
-            const diffVersion = `${scope.serverId}:${scope.directory}:${current.path}:${current.patch}:${changed.Version()}:${prDraftKey}:${draftCount}:${viewState.showResolved}:${Math.round(diffPaneWidth)}${dynamicEditorVersions()}`;
+            const diffVersion = `${scope.serverId}:${scope.directory}:${current.path}:${current.patch}:${changed.Version()}:${prDraftKey}:${draftCount}:${viewState.showResolved}:${Math.round(diffPaneWidth)}:${viewState.wrapLines ? 1 : 0}${dynamicEditorVersions()}`;
             diffPaneChildren.push(
                 view.Memo(`ghr-diff-${scope.serverId}-${scope.directory}-${current.path}`, diffVersion, () =>
                     renderDiffContent(
@@ -1991,6 +2006,7 @@ module.exports = plugin.defineWindow((ctx) => {
                         prDraftKey,
                         viewState.showResolved,
                         diffPaneWidth,
+                        viewState.wrapLines,
                     ),
                 ),
             );
