@@ -984,7 +984,39 @@ module.exports = plugin.defineWindow((ctx) => {
                 }),
             );
         }
-        if (decision) badgeChildren.push(pill(decision, pr.reviewDecision === "APPROVED" ? "success" : pr.reviewDecision === "CHANGES_REQUESTED" ? "danger" : "warning"));
+        if (decision) {
+            const color =
+                pr.reviewDecision === "APPROVED"
+                    ? "status-success"
+                    : pr.reviewDecision === "CHANGES_REQUESTED"
+                      ? "status-danger"
+                      : "status-warning";
+            const fill =
+                pr.reviewDecision === "APPROVED"
+                    ? "status-success-bg"
+                    : pr.reviewDecision === "CHANGES_REQUESTED"
+                      ? "status-danger-bg"
+                      : "status-warning-bg";
+            badgeChildren.push(
+                ui.row(
+                    {
+                        key: "pr-review-decision-badge",
+                        gap: 4,
+                        align: "center",
+                        px: 8,
+                        py: 2,
+                        radius: 999,
+                        fill,
+                        border: color,
+                        borderWidth: 1,
+                    },
+                    [
+                        ui.icon(reviewIcon(pr.reviewDecision), { size: 12, color }),
+                        ui.text(decision, { size: 11, weight: "medium", color, noWrap: true }),
+                    ],
+                ),
+            );
+        }
         for (const label of pr.labels) badgeChildren.push(pill(label, undefined));
         const badges = ui.row({ w: "full", gap: 6, align: "center", wrap: true }, badgeChildren);
 
@@ -1935,17 +1967,19 @@ module.exports = plugin.defineWindow((ctx) => {
                 );
             }
             toolbarChildren.push(
-                ui.button({
-                    key: "ghr-toggle-wrap",
-                    text: "Wrap lines",
-                    size: "small",
-                    variant: viewState.wrapLines ? "neutral" : "ghost",
-                    help: viewState.wrapLines ? "Disable line wrapping" : "Wrap long diff lines at the pane width",
-                    onPress: view.Handler(() => {
-                        viewState.wrapLines = !viewState.wrapLines;
-                        notify();
+                ui.row({ key: "ghr-wrap-toggle", gap: 6, align: "center" }, [
+                    ui.text("Wrap lines", { size: 11, color: "text-weak", noWrap: true }),
+                    ui.switch({
+                        key: "ghr-toggle-wrap",
+                        checked: viewState.wrapLines,
+                        label: "Wrap lines",
+                        help: viewState.wrapLines ? "Disable line wrapping" : "Wrap long diff lines at the pane width",
+                        onChange: view.Handler((event) => {
+                            viewState.wrapLines = Boolean(event.checked);
+                            notify();
+                        }),
                     }),
-                }),
+                ]),
             );
             toolbarChildren.push(
                 ui.button({
