@@ -1073,21 +1073,36 @@ module.exports = plugin.defineWindow((ctx) => {
         const reviews = review ? review.reviews : EMPTY_REVIEWS;
         const conversationCount = comments.length + reviews.length;
         const checksSummary = format.summarizeChecks(pr.checks);
+        const checksIcon =
+            pr.checks.length > 0
+                ? format.checkIcon(
+                      checksSummary.tone === "success"
+                          ? "success"
+                          : checksSummary.tone === "failure"
+                            ? "failure"
+                            : checksSummary.tone === "pending"
+                              ? "pending"
+                              : "neutral",
+                  )
+                : undefined;
         const tabs = [
             { id: "files", text: `Files ${files.length}` },
             { id: "conversation", text: conversationCount > 0 ? `Conversation ${conversationCount}` : "Conversation" },
-            { id: "checks", text: pr.checks.length > 0 ? `Checks · ${checksSummary.label}` : "Checks" },
+            { id: "checks", text: pr.checks.length > 0 ? `Checks · ${checksSummary.label}` : "Checks", icon: checksIcon },
             { id: "commits", text: pr.commits.length > 0 ? `Commits ${pr.commits.length}` : "Commits" },
         ];
         const buttons = tabs.map((tab) => {
             const active = activeTab === tab.id;
-            return ui.button({
+            /** @type {UiButtonProps} */
+            const buttonProps = {
                 key: `ghr-tab-${tab.id}`,
                 text: tab.text,
                 size: "small",
                 variant: active ? "neutral" : "ghost",
                 onPress: view.Handler(() => state.setActiveReviewTab(scope, tab.id)),
-            });
+            };
+            if (tab.icon) buttonProps.icon = tab.icon;
+            return ui.button(buttonProps);
         });
         return ui.col({ w: "full" }, [
             ui.row({ w: "full", gap: 2, px: 8, align: "center", wrap: false }, buttons),
