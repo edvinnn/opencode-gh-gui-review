@@ -322,6 +322,13 @@ module.exports = plugin.defineWindow((ctx) => {
         return "danger";
     }
 
+    function prStateColor(pr) {
+        if (pr.isDraft) return "text-weak";
+        if (pr.state === "open") return "status-success";
+        if (pr.state === "merged") return "status-info";
+        return "status-danger";
+    }
+
     function pill(text, tone, icon) {
         const props = { text };
         if (tone) props.tone = tone;
@@ -704,7 +711,14 @@ module.exports = plugin.defineWindow((ctx) => {
         const topChildren = [
             ui.icon("github", { size: 16, color: "icon-weak" }),
             ui.text(`#${pr.number}`, { size: 13, weight: "semibold", color: "text-weak", tabular: true }),
-            pill(format.prStateLabel(pr), prStateTone(pr)),
+            ui.box({ key: "pr-state-badge", px: 8, py: 1, radius: 999, fill: "surface-2" }, [
+                ui.text(format.prStateLabel(pr), {
+                    size: 11,
+                    weight: "medium",
+                    color: prStateColor(pr),
+                    noWrap: true,
+                }),
+            ]),
         ];
         if (pr.mergeable === "CONFLICTING") topChildren.push(pill("Conflicts", "danger"));
         topChildren.push(ui.spacer());
@@ -1155,8 +1169,8 @@ module.exports = plugin.defineWindow((ctx) => {
                     key: `draft-field-${draft.id}`,
                     editor,
                     multiline: true,
+                    w: "full",
                     placeholder: "Write your review comment…",
-                    grow: 1,
                 }),
                 ui.text("Included when you submit your review.", { size: 11, color: "text-weaker" }),
             ],
