@@ -17,6 +17,7 @@ function fixture(id: string) {
   let summaryCalls = 0
   let filesCalls = 0
   let prHeadSha = "sha-1"
+  let summaryError: any = null
   const files = [
     { path: "src/a.ts", previousPath: null, status: "modified", additions: 1, deletions: 1, changes: 2, patch: null, sha: null, blobUrl: null },
     { path: "src/b.ts", previousPath: null, status: "modified", additions: 2, deletions: 0, changes: 2, patch: null, sha: null, blobUrl: null },
@@ -25,6 +26,7 @@ function fixture(id: string) {
     switch (method) {
       case "summary":
         summaryCalls++
+        if (summaryError) return { ok: false, error: summaryError }
         return {
           ok: true,
           pr: {
@@ -51,6 +53,9 @@ function fixture(id: string) {
     counts: () => ({ summaryCalls, filesCalls }),
     pushHead: () => {
       prHeadSha = "sha-2"
+    },
+    failSummary: (error: any) => {
+      summaryError = error
     },
   }
 }
@@ -87,5 +92,27 @@ describe("ensureReview", () => {
     await f.state.ensureReview(f.scope, false)
     expect(f.counts()).toEqual({ summaryCalls: 3, filesCalls: 3 })
     expect(f.state.reviewUiFor(f.scope).selectedPath).toBe("src/a.ts")
+  })
+
+  it("clears a cached PR when the current branch has no pull request", async () => {
+    const f = fixture("no-pr-server")
+    await f.state.ensureSummary(f.scope, false)
+    expect(f.state.summaryFor(f.scope).pr.number).toBe(7)
+
+    f.failSummary({ code: "no-pr", message: "No pull request found for branch `main`.", hint: null })
+    const entry = await f.state.ensureSummary(f.scope, true)
+    expect(entry.pr).toBeNull()
+    expect(entry.error.code).toBe("no-pr")
+    expect(f.state.summaryFor(f.scope).pr).toBeNull()
+  })
+
+  it("keeps the last loaded PR on transient refresh errors", async () => {
+    const f = fixture("transient-error-server")
+    await f.state.ensureSummary(f.scope, false)
+
+    f.failSummary({ code: "timeout", message: "The gh command timed out.", hint: null })
+    const entry = await f.state.ensureSummary(f.scope, true)
+    expect(entry.pr.number).toBe(7)
+    expect(entry.error.code).toBe("timeout")
   })
 })

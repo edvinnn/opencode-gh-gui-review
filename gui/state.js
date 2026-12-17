@@ -100,9 +100,17 @@ function createState(options) {
             if (!result || typeof result !== "object") {
                 result = { ok: false, error: clientFailure(new Error("Invalid summary response")) };
             }
+            // `no-pr` is authoritative for the current branch, so drop any PR cached for a
+            // different branch instead of leaving a stale pill/panel behind after a failed refresh.
+            const keepPrevious = !result.ok && !(result.error && result.error.code === "no-pr");
             const entry = result.ok
                 ? { loading: false, pr: result.pr, error: null, fetchedAt: Date.now() }
-                : { loading: false, pr: previous, error: result.error || clientFailure(new Error("Summary failed")), fetchedAt: Date.now() };
+                : {
+                      loading: false,
+                      pr: keepPrevious ? previous : null,
+                      error: result.error || clientFailure(new Error("Summary failed")),
+                      fetchedAt: Date.now(),
+                  };
             summaries.set(key, entry);
             notify();
             return entry;
@@ -114,9 +122,9 @@ function createState(options) {
         return task;
     }
 
-    function scheduleSummary(scope) {
+    function scheduleSummary(scope, force) {
         if (!scope || !scope.directory) return;
-        void ensureSummary(scope, false).catch(() => {});
+        void ensureSummary(scope, Boolean(force)).catch(() => {});
     }
 
     function emptyReviewEntry(prKey, loading) {
