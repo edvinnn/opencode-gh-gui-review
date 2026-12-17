@@ -899,6 +899,38 @@ module.exports = plugin.defineWindow((ctx) => {
         const checks = format.summarizeChecks(pr.checks);
         const decision = format.reviewDecisionLabel(pr.reviewDecision);
         const loading = Boolean(entry && entry.loading) || Boolean(review && review.loading);
+        let decisionBadge = null;
+        if (decision) {
+            const color =
+                pr.reviewDecision === "APPROVED"
+                    ? "status-success"
+                    : pr.reviewDecision === "CHANGES_REQUESTED"
+                      ? "status-danger"
+                      : "status-warning";
+            const fill =
+                pr.reviewDecision === "APPROVED"
+                    ? "status-success-bg"
+                    : pr.reviewDecision === "CHANGES_REQUESTED"
+                      ? "status-danger-bg"
+                      : "status-warning-bg";
+            decisionBadge = ui.row(
+                {
+                    key: "pr-review-decision-badge",
+                    gap: 4,
+                    align: "center",
+                    px: 8,
+                    py: 2,
+                    radius: 999,
+                    fill,
+                    border: color,
+                    borderWidth: 1,
+                },
+                [
+                    ui.icon(reviewIcon(pr.reviewDecision), { size: 12, color }),
+                    ui.text(decision, { size: 11, weight: "medium", color, noWrap: true }),
+                ],
+            );
+        }
         const topChildren = [
             ui.icon("github", { size: 16, color: "icon-weak" }),
             ui.text(`#${pr.number}`, { size: 13, weight: "semibold", color: "text-weak", tabular: true }),
@@ -911,6 +943,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 }),
             ]),
         ];
+        if (decisionBadge) topChildren.push(decisionBadge);
         if (pr.mergeable === "CONFLICTING") topChildren.push(pill("Conflicts", "danger"));
         topChildren.push(ui.spacer());
         if (loading) topChildren.push(ui.loader({ size: 14 }));
@@ -963,57 +996,19 @@ module.exports = plugin.defineWindow((ctx) => {
         metaChildren.push(ui.text(`${pr.commits.length} ${pr.commits.length === 1 ? "commit" : "commits"}`, { size: 12, color: "text-weak" }));
         const meta = ui.row({ w: "full", gap: 10, align: "center", wrap: true }, metaChildren);
 
-        let decisionBadge = null;
-        if (decision) {
-            const color =
-                pr.reviewDecision === "APPROVED"
-                    ? "status-success"
-                    : pr.reviewDecision === "CHANGES_REQUESTED"
-                      ? "status-danger"
-                      : "status-warning";
-            const fill =
-                pr.reviewDecision === "APPROVED"
-                    ? "status-success-bg"
-                    : pr.reviewDecision === "CHANGES_REQUESTED"
-                      ? "status-danger-bg"
-                      : "status-warning-bg";
-            decisionBadge = ui.row(
-                {
-                    key: "pr-review-decision-badge",
-                    gap: 4,
-                    align: "center",
-                    px: 8,
-                    py: 2,
-                    radius: 999,
-                    fill,
-                    border: color,
-                    borderWidth: 1,
-                },
-                [
-                    ui.icon(reviewIcon(pr.reviewDecision), { size: 12, color }),
-                    ui.text(decision, { size: 11, weight: "medium", color, noWrap: true }),
-                ],
-            );
-        }
-        const titleChildren = [
-            ui.text(pr.title, {
-                size: 14,
-                weight: "bold",
-                color: "text-strong",
-                wrap: true,
-                shrink: true,
-                minW: 0,
-                selectable: true,
-            }),
-        ];
-        if (decisionBadge) titleChildren.push(decisionBadge);
-        const titleRow = ui.row({ w: "full", gap: 10, align: "center" }, titleChildren);
+        const title = ui.text(pr.title, {
+            size: 14,
+            weight: "bold",
+            color: "text-strong",
+            wrap: true,
+            selectable: true,
+        });
 
         const labelChildren = [];
         for (const label of pr.labels) labelChildren.push(pill(label, undefined));
         const labelsRow = labelChildren.length > 0 ? ui.row({ w: "full", gap: 6, align: "center", wrap: true }, labelChildren) : null;
 
-        const children = [top, titleRow, meta];
+        const children = [top, title, meta];
         if (labelsRow) children.push(labelsRow);
         if (pr.reviewers.length > 0) {
             const reviewerChildren = [ui.text("Reviewers:", { size: 12, color: "text-weak" })];
