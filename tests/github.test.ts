@@ -456,6 +456,26 @@ describe("GitHubService read methods", () => {
           ],
         ])
       }
+      if (args.some((arg) => arg.includes("/pulls/42/comments"))) {
+        return ok([
+          [
+            {
+              id: 101,
+              pull_request_review_id: 9,
+              user: { login: "carol" },
+              body: "Can we cover this branch?",
+              path: "src/a.ts",
+              line: 12,
+              original_line: 12,
+              side: "RIGHT",
+              created_at: "2026-12-02T01:00:00Z",
+              updated_at: "2026-12-02T01:00:00Z",
+              html_url: "https://github.com/acme/widget/pull/42#discussion_r101",
+              in_reply_to_id: null,
+            },
+          ],
+        ])
+      }
       throw new Error(`unexpected call: ${args.join(" ")}`)
     })
     const service = createGitHubService(runner)
@@ -481,6 +501,21 @@ describe("GitHubService read methods", () => {
           body: "LGTM",
           submittedAt: "2026-12-02T01:00:00Z",
           url: "https://github.com/acme/widget/pull/42#pullrequestreview-9",
+          comments: [
+            {
+              id: 101,
+              author: { login: "carol", name: null },
+              body: "Can we cover this branch?",
+              createdAt: "2026-12-02T01:00:00Z",
+              updatedAt: "2026-12-02T01:00:00Z",
+              url: "https://github.com/acme/widget/pull/42#discussion_r101",
+              replyToId: null,
+              path: "src/a.ts",
+              line: 12,
+              originalLine: 12,
+              side: "RIGHT",
+            },
+          ],
         },
       ],
     })
@@ -637,6 +672,36 @@ describe("GitHubService mutations", () => {
     const result = await service.resolveThread({ directory: "/repo", threadId: "PRRT_1", resolved: true })
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error.message).toContain("Resource not accessible")
+  })
+
+  it("surfaces GitHub's validation detail on a 422 response", async () => {
+    const runner = new FakeRunner((args) => {
+      if (args[0] === "repo") return repoView
+      if (args.includes("POST")) {
+        return {
+          stdout: JSON.stringify({
+            message: "Unprocessable Entity",
+            errors: ["Review cannot approve pull request"],
+          }),
+          stderr: "gh: Unprocessable Entity (HTTP 422)",
+          exitCode: 1,
+        }
+      }
+      throw new Error(`unexpected call: ${args.join(" ")}`)
+    })
+    const service = createGitHubService(runner)
+    const result = await service.submitReview({
+      directory: "/repo",
+      number: 42,
+      commitId: "abc123",
+      event: "APPROVE",
+      body: "LGTM",
+      comments: [],
+    })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.message).toContain("Review cannot approve pull request")
+    expect(result.error.message).toContain("Unprocessable Entity")
   })
 
   it("adds a conversation comment", async () => {

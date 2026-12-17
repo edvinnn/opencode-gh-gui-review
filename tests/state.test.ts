@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest"
-import {
-  ensureReview,
-  ensureSummary,
-  reviewFor,
-  reviewUiFor,
-  setActiveReviewTab,
-  setSelectedReviewPath,
-} from "../src/gui/state"
+import { loadCjs } from "./load-cjs"
+
+interface Scope {
+  serverId: string
+  directory: string
+}
+
+const { createState } = loadCjs<{
+  createState: (options: {
+    rpc: (scope: Scope, method: string, input: unknown) => Promise<any>
+    notify?: () => void
+  }) => any
+}>("gui/state.js")
 
 function fixture(id: string) {
   let summaryCalls = 0
@@ -16,30 +21,32 @@ function fixture(id: string) {
     { path: "src/a.ts", previousPath: null, status: "modified", additions: 1, deletions: 1, changes: 2, patch: null, sha: null, blobUrl: null },
     { path: "src/b.ts", previousPath: null, status: "modified", additions: 2, deletions: 0, changes: 2, patch: null, sha: null, blobUrl: null },
   ]
-  const client = {
-    rpc: () => ({
-      summary: async () => {
+  const rpc = async (_scope: Scope, method: string) => {
+    switch (method) {
+      case "summary":
         summaryCalls++
         return {
-          ok: true as const,
+          ok: true,
           pr: {
             number: 7,
             headSha: prHeadSha,
             title: "Cached PR",
           },
         }
-      },
-      files: async () => {
+      case "files":
         filesCalls++
-        return { ok: true as const, files }
-      },
-      threads: async () => ({ ok: true as const, threads: [] }),
-      conversation: async () => ({ ok: true as const, comments: [], reviews: [] }),
-    }),
+        return { ok: true, files }
+      case "threads":
+        return { ok: true, threads: [] }
+      case "conversation":
+        return { ok: true, comments: [], reviews: [] }
+      default:
+        throw new Error(`unexpected method: ${method}`)
+    }
   }
   return {
-    server: { id, client } as never,
-    directory: "/repo",
+    scope: { serverId: id, directory: "/repo" },
+    state: createState({ rpc }),
     files,
     counts: () => ({ summaryCalls, filesCalls }),
     pushHead: () => {
@@ -51,18 +58,18 @@ function fixture(id: string) {
 describe("ensureReview", () => {
   it("reuses cached data across panel mounts and preserves panel UI state", async () => {
     const f = fixture("cache-server")
-    await ensureReview(f.server, f.directory, false)
+    await f.state.ensureReview(f.scope, false)
     expect(f.counts()).toEqual({ summaryCalls: 1, filesCalls: 1 })
-    expect(reviewFor("cache-server", f.directory)?.files).toHaveLength(2)
-    expect(reviewUiFor("cache-server", f.directory)).toEqual({ activeTab: "files", selectedPath: "src/a.ts" })
+    expect(f.state.reviewFor(f.scope).files).toHaveLength(2)
+    expect(f.state.reviewUiFor(f.scope)).toEqual({ activeTab: "files", selectedPath: "src/a.ts" })
 
-    setActiveReviewTab("cache-server", f.directory, "conversation")
-    setSelectedReviewPath("cache-server", f.directory, "src/b.ts")
+    f.state.setActiveReviewTab(f.scope, "conversation")
+    f.state.setSelectedReviewPath(f.scope, "src/b.ts")
 
-    await ensureReview(f.server, f.directory, false)
+    await f.state.ensureReview(f.scope, false)
     expect(f.counts()).toEqual({ summaryCalls: 1, filesCalls: 1 })
-    expect(reviewFor("cache-server", f.directory)?.files).toHaveLength(2)
-    expect(reviewUiFor("cache-server", f.directory)).toEqual({
+    expect(f.state.reviewFor(f.scope).files).toHaveLength(2)
+    expect(f.state.reviewUiFor(f.scope)).toEqual({
       activeTab: "conversation",
       selectedPath: "src/b.ts",
     })
@@ -70,15 +77,15 @@ describe("ensureReview", () => {
 
   it("refreshes on demand and when the PR head changes", async () => {
     const f = fixture("refresh-server")
-    await ensureReview(f.server, f.directory, false)
-    await ensureReview(f.server, f.directory, true)
+    await f.state.ensureReview(f.scope, false)
+    await f.state.ensureReview(f.scope, true)
     expect(f.counts()).toEqual({ summaryCalls: 2, filesCalls: 2 })
 
     f.pushHead()
-    setSelectedReviewPath("refresh-server", f.directory, "src/b.ts")
-    await ensureSummary(f.server, f.directory, true)
-    await ensureReview(f.server, f.directory, false)
+    f.state.setSelectedReviewPath(f.scope, "src/b.ts")
+    await f.state.ensureSummary(f.scope, true)
+    await f.state.ensureReview(f.scope, false)
     expect(f.counts()).toEqual({ summaryCalls: 3, filesCalls: 3 })
-    expect(reviewUiFor("refresh-server", f.directory).selectedPath).toBe("src/a.ts")
+    expect(f.state.reviewUiFor(f.scope).selectedPath).toBe("src/a.ts")
   })
 })

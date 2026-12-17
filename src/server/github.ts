@@ -14,6 +14,7 @@ import type {
   ReplyToThreadInput,
   ResolveThreadInput,
   ReviewComment,
+  ReviewNote,
   ReviewThread,
   Reviewer,
   SubmitReviewInput,
@@ -435,7 +436,29 @@ function normalizeIssueComment(raw: unknown): IssueComment {
   }
 }
 
-function normalizeReview(raw: unknown): PrReview {
+function normalizeReviewNote(raw: unknown): { reviewId: number | null; note: ReviewNote } {
+  const record = asRecord(raw)
+  const id = num(record.id)
+  const sideRaw = str(record.side).toUpperCase()
+  return {
+    reviewId: nullableNum(record.pull_request_review_id),
+    note: {
+      id,
+      author: normalizeAuthor(record.user),
+      body: str(record.body),
+      createdAt: str(record.created_at),
+      updatedAt: str(record.updated_at) || str(record.created_at),
+      url: str(record.html_url),
+      replyToId: nullableNum(record.in_reply_to_id),
+      path: str(record.path),
+      line: nullableNum(record.line),
+      originalLine: nullableNum(record.original_line),
+      side: sideRaw === "LEFT" || sideRaw === "RIGHT" ? sideRaw : null,
+    },
+  }
+}
+
+function normalizeReview(raw: unknown, comments: ReviewNote[] = []): PrReview {
   const record = asRecord(raw)
   const stateRaw = str(record.state).toUpperCase()
   const state: PrReview["state"] =
@@ -452,6 +475,7 @@ function normalizeReview(raw: unknown): PrReview {
     body: str(record.body),
     submittedAt: nullableStr(record.submitted_at),
     url: str(record.html_url),
+    comments,
   }
 }
 
@@ -650,7 +674,7 @@ export function createGitHubService(runner: GhRunner = nodeGhRunner) {
     async conversation(directory: string, number: number, signal?: AbortSignal): Promise<ConversationResult> {
       try {
         const repo = await resolveRepo(directory, signal)
-        const [issueRaw, reviewsRaw] = await Promise.all([
+        const [issueRaw, reviewsRaw, reviewCommentsRaw] = await Promise.all([
           apiGet<unknown>(
             directory,
             repo.host,
@@ -665,10 +689,25 @@ export function createGitHubService(runner: GhRunner = nodeGhRunner) {
             true,
             signal,
           ),
+          apiGet<unknown>(
+            directory,
+            repo.host,
+            `repos/${repo.owner}/${repo.name}/pulls/${number}/comments?per_page=100`,
+            true,
+            signal,
+          ),
         ])
+        const notesByReview = new Map<number, ReviewNote[]>()
+        for (const raw of flattenPages<unknown>(reviewCommentsRaw)) {
+          const parsed = normalizeReviewNote(raw)
+          if (parsed.reviewId == null) continue
+          const list = notesByReview.get(parsed.reviewId) || []
+          list.push(parsed.note)
+          notesByReview.set(parsed.reviewId, list)
+        }
         const comments = flattenPages<unknown>(issueRaw).map(normalizeIssueComment)
         const reviews = flattenPages<unknown>(reviewsRaw)
-          .map(normalizeReview)
+          .map((raw) => normalizeReview(raw, notesByReview.get(num(asRecord(raw).id)) || []))
           .filter((review) => review.state !== "UNKNOWN")
         return { ok: true, comments, reviews }
       } catch (error) {

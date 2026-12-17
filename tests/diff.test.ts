@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { parsePatch } from "../src/shared/diff"
+import { loadCjs } from "./load-cjs"
+
+const { parsePatch } = loadCjs<{ parsePatch: (patch: string | null | undefined) => any[] }>("gui/diff.js")
 
 describe("parsePatch", () => {
   it("returns no hunks for empty or missing patches", () => {

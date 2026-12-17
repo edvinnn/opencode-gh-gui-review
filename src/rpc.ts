@@ -89,6 +89,14 @@ export const ReviewCommentSchema = z.object({
 })
 export type ReviewComment = z.infer<typeof ReviewCommentSchema>
 
+export const ReviewNoteSchema = ReviewCommentSchema.extend({
+  path: z.string(),
+  line: z.number().int().nullable(),
+  originalLine: z.number().int().nullable(),
+  side: z.enum(["LEFT", "RIGHT"]).nullable(),
+})
+export type ReviewNote = z.infer<typeof ReviewNoteSchema>
+
 export const ReviewThreadSchema = z.object({
   id: z.string(),
   isResolved: z.boolean(),
@@ -120,6 +128,7 @@ export const PrReviewSchema = z.object({
   body: z.string(),
   submittedAt: z.string().nullable(),
   url: z.string(),
+  comments: z.array(ReviewNoteSchema),
 })
 export type PrReview = z.infer<typeof PrReviewSchema>
 
