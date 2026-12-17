@@ -11,7 +11,7 @@ A local GUI plugin for OpenCode Desktop that adds a full GitHub pull request rev
 - **Pull request panel** (side panel tab):
   - **Header**: PR number, title, state (open/draft/merged/closed), conflicts, author, `head → base` branches, fork badge, size/commit stats, check summary, review decision, labels, reviewers, refresh, open on GitHub.
   - **Files tab**:
-    - File list with filter, status badges, add/delete counts, rename info, and unresolved thread counts.
+    - File list with filter, status badges, add/delete counts, rename info, per-file review status selection (`Approved`, `Viewed`, `Needs more attention`), and inline comment counters (strong for published comments, muted for staged drafts).
     - Built-in diff view for the PR patches (hunk headers, old/new line numbers, additions/deletions).
     - Inline review threads anchored to diff lines; resolved threads collapse and can be shown/hidden; outdated threads are listed separately.
     - Reply to a thread, resolve/unresolve it, or ask the agent to address it.
@@ -146,5 +146,6 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 - `gui/init.js` — GUI window half (`plugin.defineWindow`): panel, command, side-panel menu row, composer pill, review dialog, interaction state, and `ui.*` rendering.
 - `gui/state.js` — cached PR summary/review data, pending inline draft comments, and async loading state.
 - `gui/diff.js` — unified patch parser used by the custom diff renderer.
+- `gui/file-review.js` — per-file review statuses, persistence-map helpers, and inline comment counters.
 - `gui/format.js`, `gui/prompts.js` — formatting and agent prompt builders.
 - `tests/` — unit tests, including the GUI's pure helpers loaded as CommonJS.

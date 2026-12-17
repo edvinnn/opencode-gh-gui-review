@@ -7,6 +7,7 @@ const format = require("./format");
 const prompts = require("./prompts");
 const { parsePatch } = require("./diff");
 const { createState } = require("./state");
+const fileReview = require("./file-review");
 
 const EMPTY_FILES = [];
 const EMPTY_THREADS = [];
@@ -37,9 +38,16 @@ module.exports = plugin.defineWindow((ctx) => {
     const I18n = ctx.GetService("I18n");
     const Theme = ctx.GetService("Theme");
     const Popover = ctx.GetService("Popover");
+    const Menu = ctx.GetService("Menu");
+    const Store = ctx.GetService("Store");
 
     const changed = ctx.CreateSignal();
     const changesLive = Contracts.Use("review.changes");
+    const fileReviewStore = Store.Value("fileReviewStatuses", {});
+
+    fileReviewStore.Changed.Connect(() => {
+        changed.Fire();
+    });
 
     function notify() {
         changed.Fire();
@@ -696,6 +704,95 @@ module.exports = plugin.defineWindow((ctx) => {
             uiState.mobileList = false;
             notify();
         }
+    }
+
+    // --- File review status and inline comment counters ------------------------------------------
+
+    function fileStatusFor(scope, pr, path) {
+        return fileReview.fileReviewStatusFromMap(
+            fileReviewStore.Get(),
+            fileReview.fileReviewKey(scope, pr),
+            path,
+        );
+    }
+
+    function setFileStatus(scope, pr, path, status) {
+        const current = fileReviewStore.Get() || {};
+        const scoped = fileReview.dropOtherFileReviewHeads(current, scope, pr);
+        const next = fileReview.updateFileReviewMap(scoped, fileReview.fileReviewKey(scope, pr), path, status);
+        if (next !== current) fileReviewStore.Set(next);
+        notify();
+    }
+
+    async function openFileStatusMenu(scope, pr, path, anchorKey) {
+        const current = fileStatusFor(scope, pr, path);
+        /** @type {MenuEntry[]} */
+        const items = fileReview.FILE_REVIEW_STATUS_OPTIONS.map((option) => ({
+            id: option.value,
+            title: option.label,
+            icon: fileReview.fileReviewStatusIcon(option.value),
+            checked: current === option.value,
+        }));
+        if (current) items.push({ kind: "separator" }, { id: "clear", title: "Clear status" });
+        let picked;
+        try {
+            picked = await Menu.OpenAsync({ anchorKey, items, label: "File review status" });
+        } catch {
+            return;
+        }
+        if (!picked) return;
+        if (picked === "clear") {
+            setFileStatus(scope, pr, path, null);
+            return;
+        }
+        if (fileReview.normalizeFileReviewStatus(picked)) setFileStatus(scope, pr, path, picked);
+    }
+
+    function renderCommentCounters(counts) {
+        const children = [];
+        if (counts.published > 0) {
+            const unresolvedNote =
+                counts.unresolved > 0
+                    ? ` (${counts.unresolved} unresolved ${counts.unresolved === 1 ? "thread" : "threads"})`
+                    : "";
+            children.push(
+                ui.row(
+                    {
+                        key: "published-comments",
+                        gap: 2,
+                        align: "center",
+                        help: `${counts.published} published inline ${counts.published === 1 ? "comment" : "comments"}${unresolvedNote}`,
+                    },
+                    [
+                        ui.icon("comment", { size: 12, color: "text-strong" }),
+                        ui.text(String(counts.published), {
+                            size: 10,
+                            weight: "semibold",
+                            color: "text-strong",
+                            tabular: true,
+                        }),
+                    ],
+                ),
+            );
+        }
+        if (counts.staged > 0) {
+            children.push(
+                ui.row(
+                    {
+                        key: "staged-comments",
+                        gap: 2,
+                        align: "center",
+                        opacity: 0.55,
+                        help: `${counts.staged} staged inline ${counts.staged === 1 ? "comment" : "comments"}`,
+                    },
+                    [
+                        ui.icon("comment", { size: 12, color: "text-weak" }),
+                        ui.text(String(counts.staged), { size: 10, color: "text-weak", tabular: true }),
+                    ],
+                ),
+            );
+        }
+        return children;
     }
 
     // --- UI helpers -----------------------------------------------------------------------------
@@ -1546,14 +1643,12 @@ module.exports = plugin.defineWindow((ctx) => {
         const current =
             (uiState.selectedPath ? files.find((file) => file.path === uiState.selectedPath) : null) || files[0] || null;
 
-        const unresolvedByPath = new Map();
+        const prDraftKey = state.draftKey(scope, pr.number);
+        const prDrafts = state.draftsFor(prDraftKey);
+        const draftCount = prDrafts.length;
+        const commentCountsByPath = new Map();
         for (const file of files) {
-            let count = 0;
-            for (const thread of threads) {
-                if (thread.isResolved) continue;
-                if (thread.path === file.path || (file.previousPath && thread.path === file.previousPath)) count++;
-            }
-            unresolvedByPath.set(file.path, count);
+            commentCountsByPath.set(file.path, fileReview.commentCountsForFile(file, threads, prDrafts));
         }
         const fileThreads = current
             ? threads.filter(
@@ -1562,8 +1657,6 @@ module.exports = plugin.defineWindow((ctx) => {
               )
             : [];
         const resolvedCount = threads.filter((thread) => thread.isResolved).length;
-        const prDraftKey = state.draftKey(scope, pr.number);
-        const draftCount = state.draftsFor(prDraftKey).length;
         const sidebarVisible = mobile ? viewState.mobileList : viewState.sidebarOpen;
 
         const rootChildren = [];
@@ -1595,7 +1688,8 @@ module.exports = plugin.defineWindow((ctx) => {
             } else {
                 const rows = filtered.map((file) => {
                     const selected = current && current.path === file.path;
-                    const unresolved = unresolvedByPath.get(file.path) || 0;
+                    const counts = commentCountsByPath.get(file.path) || { published: 0, unresolved: 0, staged: 0 };
+                    const status = fileStatusFor(scope, pr, file.path);
                     const rowChildren = [];
                     const rowTopChildren = [
                         ui.box(
@@ -1611,15 +1705,8 @@ module.exports = plugin.defineWindow((ctx) => {
                         ),
                         ui.text(basename(file.path), { size: 12, weight: "medium", color: "text-strong", truncate: true, shrink: true }),
                         ui.spacer(),
+                        ...renderCommentCounters(counts),
                     ];
-                    if (unresolved > 0) {
-                        rowTopChildren.push(
-                            ui.row({ gap: 2, align: "center", help: `${unresolved} unresolved threads` }, [
-                                ui.icon("comment", { size: 12, color: "icon-weak" }),
-                                ui.text(String(unresolved), { size: 10, color: "text-weak", tabular: true }),
-                            ]),
-                        );
-                    }
                     rowChildren.push(ui.row({ w: "full", gap: 6, align: "center" }, rowTopChildren));
                     const dir = dirname(file.path);
                     if (dir) rowChildren.push(ui.text(dir, { size: 10, color: "text-weaker", truncate: true }));
@@ -1632,6 +1719,21 @@ module.exports = plugin.defineWindow((ctx) => {
                             ui.text(`+${file.additions}`, { size: 10, color: "status-success", tabular: true }),
                             ui.text(`−${file.deletions}`, { size: 10, color: "status-danger", tabular: true }),
                         ]),
+                    );
+                    metaChildren.push(ui.spacer());
+                    metaChildren.push(
+                        ui.pill({
+                            key: `file-status-${file.path}`,
+                            text: status ? fileReview.fileReviewStatusLabel(status) : "Set status",
+                            icon: status ? fileReview.fileReviewStatusIcon(status) : "plus",
+                            tone: fileReview.fileReviewStatusTone(status),
+                            help: status
+                                ? `File review status: ${fileReview.fileReviewStatusLabel(status)}`
+                                : "Set file review status",
+                            onPress: view.Handler(() => {
+                                void openFileStatusMenu(scope, pr, file.path, `file-status-${file.path}`);
+                            }),
+                        }),
                     );
                     rowChildren.push(ui.row({ w: "full", gap: 6, align: "center", wrap: true }, metaChildren));
                     return ui.col(
@@ -1691,6 +1793,8 @@ module.exports = plugin.defineWindow((ctx) => {
                 );
             }
         } else {
+            const currentCounts = commentCountsByPath.get(current.path) || { published: 0, unresolved: 0, staged: 0 };
+            const currentStatus = fileStatusFor(scope, pr, current.path);
             const toolbarChildren = [];
             if (mobile) {
                 toolbarChildren.push(
@@ -1742,7 +1846,35 @@ module.exports = plugin.defineWindow((ctx) => {
                     ui.text(`−${current.deletions}`, { size: 11, color: "status-danger", tabular: true }),
                 ]),
             );
+            for (const counter of renderCommentCounters(currentCounts)) toolbarChildren.push(counter);
             toolbarChildren.push(ui.spacer());
+            toolbarChildren.push(
+                ui.select({
+                    key: "ghr-file-status-select",
+                    w: 188,
+                    value: currentStatus || undefined,
+                    placeholder: "Set file status…",
+                    options: fileReview.FILE_REVIEW_STATUS_OPTIONS,
+                    help: "Select a review status for this file",
+                    onChange: view.Handler((event) => {
+                        const status = fileReview.normalizeFileReviewStatus(event.value);
+                        if (status) setFileStatus(scope, pr, current.path, status);
+                    }),
+                }),
+            );
+            if (currentStatus) {
+                toolbarChildren.push(
+                    ui.iconButton({
+                        key: "ghr-file-status-clear",
+                        icon: "x",
+                        label: "Clear file status",
+                        help: "Clear file status",
+                        size: "small",
+                        variant: "ghost",
+                        onPress: view.Handler(() => setFileStatus(scope, pr, current.path, null)),
+                    }),
+                );
+            }
             if (resolvedCount > 0) {
                 toolbarChildren.push(
                     ui.button({
@@ -1771,7 +1903,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 }),
             );
             diffPaneChildren.push(
-                ui.row({ w: "full", gap: 6, align: "center", px: 8, py: 6 }, toolbarChildren),
+                ui.row({ w: "full", gap: 6, align: "center", wrap: true, px: 8, py: 6 }, toolbarChildren),
                 ui.divider(),
             );
             if (threadsError) {
@@ -2271,7 +2403,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const activeTab = uiState.activeTab;
         const localeId = I18n.Locale() ? I18n.Locale().id : "";
         const themeId = Theme.Current() ? Theme.Current().id : "";
-        const version = `panel:${changed.Version()}:${props.sessionId}:${scope.serverId}:${scope.directory}:${fileFilter.Version()}:${commentEditor.Version()}${dynamicEditorVersions()}:${changesLive.Generation()}:${localeId}:${themeId}:${props.placement}:${Math.round(props.width)}:${Math.round(props.height)}`;
+        const version = `panel:${changed.Version()}:${props.sessionId}:${scope.serverId}:${scope.directory}:${fileFilter.Version()}:${commentEditor.Version()}${dynamicEditorVersions()}:${changesLive.Generation()}:${localeId}:${themeId}:${props.placement}:${Math.round(props.width)}:${Math.round(props.height)}:${fileReviewStore.Version()}`;
 
         return view.Memo("gh-review-panel", version, () => {
             const entry = state.summaryFor(scope);
