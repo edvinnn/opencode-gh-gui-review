@@ -1035,6 +1035,11 @@ module.exports = plugin.defineWindow((ctx) => {
             }
             children.push(ui.row({ w: "full", gap: 8, wrap: true, align: "center" }, reviewerChildren));
         }
+        const submitLabel =
+            actions.draftCount > 0
+                ? `Submit review (${actions.draftCount} draft${actions.draftCount === 1 ? "" : "s"})`
+                : "Submit review";
+        const submitInk = ui.hex("#ffffff");
         children.push(
             ui.row({ w: "full", gap: 6, wrap: true, justify: "end" }, [
                 ui.button({
@@ -1045,14 +1050,28 @@ module.exports = plugin.defineWindow((ctx) => {
                     variant: "neutral",
                     onPress: view.Handler(() => actions.onAskAgent()),
                 }),
-                ui.button({
-                    key: "pr-submit-review",
-                    text: actions.draftCount > 0 ? `Submit review (${actions.draftCount} draft${actions.draftCount === 1 ? "" : "s"})` : "Submit review",
-                    icon: "review",
-                    size: "small",
-                    variant: "neutral",
-                    onPress: view.Handler(actions.onOpenReview),
-                }),
+                ui.row(
+                    {
+                        key: "pr-submit-review",
+                        role: "button",
+                        label: submitLabel,
+                        focusable: true,
+                        cursor: "pointer",
+                        gap: 6,
+                        align: "center",
+                        h: 24,
+                        px: 10,
+                        radius: 6,
+                        fill: ui.hex("#238636"),
+                        hover: ui.hex("#2ea043"),
+                        press: ui.hex("#1f883d"),
+                        border: ui.hex("#ffffff26"),
+                        borderWidth: 1,
+                        help: "Open the review dialog",
+                        onPress: view.Handler(actions.onOpenReview),
+                    },
+                    [ui.icon("review", { size: 14, color: submitInk }), ui.text(submitLabel, { size: 12, weight: "medium", color: submitInk, noWrap: true })],
+                ),
             ]),
         );
         const header = ui.col(
