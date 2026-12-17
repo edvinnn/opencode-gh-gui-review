@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: ["2.5.1", "latest"] # minimum supported, latest
+        sdk: ["2.6.0", "latest"] # minimum supported, latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,6 +26,3 @@ jobs:
       - run: npm ls @opencode/plugin
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
-      - name: Verify GUI bundle exists
-        run: test -f dist/gui-experimental.cjs

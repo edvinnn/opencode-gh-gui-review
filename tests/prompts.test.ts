@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest"
 import type { PrSummary, ReviewThread } from "../src/rpc"
-import { buildReviewPrompt, buildThreadPrompt } from "../src/gui/prompts"
+import { loadCjs } from "./load-cjs"
+
+const { buildReviewPrompt, buildThreadPrompt } = loadCjs<{
+  buildReviewPrompt: (pr: PrSummary, unresolvedThreads: number) => string
+  buildThreadPrompt: (pr: PrSummary, thread: ReviewThread) => string
+}>("gui/prompts.js")
 
 const pr: PrSummary = {
   number: 42,
