@@ -963,27 +963,7 @@ module.exports = plugin.defineWindow((ctx) => {
         metaChildren.push(ui.text(`${pr.commits.length} ${pr.commits.length === 1 ? "commit" : "commits"}`, { size: 12, color: "text-weak" }));
         const meta = ui.row({ w: "full", gap: 10, align: "center", wrap: true }, metaChildren);
 
-        const badgeChildren = [];
-        if (pr.checks.length > 0) {
-            const tone = checkTone(checks.tone === "failure" ? "failure" : checks.tone === "pending" ? "pending" : checks.tone === "success" ? "success" : "neutral");
-            badgeChildren.push(
-                ui.pill({
-                    key: "pr-checks-pill",
-                    text: checks.label,
-                    icon: format.checkIcon(
-                        checks.tone === "success"
-                            ? "success"
-                            : checks.tone === "failure"
-                              ? "failure"
-                              : checks.tone === "pending"
-                                ? "pending"
-                                : "neutral",
-                    ),
-                    tone,
-                    onPress: view.Handler(() => state.setActiveReviewTab(scope, "checks")),
-                }),
-            );
-        }
+        let decisionBadge = null;
         if (decision) {
             const color =
                 pr.reviewDecision === "APPROVED"
@@ -997,31 +977,44 @@ module.exports = plugin.defineWindow((ctx) => {
                     : pr.reviewDecision === "CHANGES_REQUESTED"
                       ? "status-danger-bg"
                       : "status-warning-bg";
-            badgeChildren.push(
-                ui.row(
-                    {
-                        key: "pr-review-decision-badge",
-                        gap: 4,
-                        align: "center",
-                        px: 8,
-                        py: 2,
-                        radius: 999,
-                        fill,
-                        border: color,
-                        borderWidth: 1,
-                    },
-                    [
-                        ui.icon(reviewIcon(pr.reviewDecision), { size: 12, color }),
-                        ui.text(decision, { size: 11, weight: "medium", color, noWrap: true }),
-                    ],
-                ),
+            decisionBadge = ui.row(
+                {
+                    key: "pr-review-decision-badge",
+                    gap: 4,
+                    align: "center",
+                    px: 8,
+                    py: 2,
+                    radius: 999,
+                    fill,
+                    border: color,
+                    borderWidth: 1,
+                },
+                [
+                    ui.icon(reviewIcon(pr.reviewDecision), { size: 12, color }),
+                    ui.text(decision, { size: 11, weight: "medium", color, noWrap: true }),
+                ],
             );
         }
-        for (const label of pr.labels) badgeChildren.push(pill(label, undefined));
-        const badges = ui.row({ w: "full", gap: 6, align: "center", wrap: true }, badgeChildren);
+        const titleChildren = [
+            ui.text(pr.title, {
+                size: 14,
+                weight: "bold",
+                color: "text-strong",
+                wrap: true,
+                shrink: true,
+                minW: 0,
+                selectable: true,
+            }),
+        ];
+        if (decisionBadge) titleChildren.push(decisionBadge);
+        const titleRow = ui.row({ w: "full", gap: 10, align: "center" }, titleChildren);
 
-        const children = [top, ui.text(pr.title, { size: 14, weight: "bold", color: "text-strong", wrap: true, selectable: true }), meta];
-        if (badgeChildren.length > 0) children.push(badges);
+        const labelChildren = [];
+        for (const label of pr.labels) labelChildren.push(pill(label, undefined));
+        const labelsRow = labelChildren.length > 0 ? ui.row({ w: "full", gap: 6, align: "center", wrap: true }, labelChildren) : null;
+
+        const children = [top, titleRow, meta];
+        if (labelsRow) children.push(labelsRow);
         if (pr.reviewers.length > 0) {
             const reviewerChildren = [ui.text("Reviewers:", { size: 12, color: "text-weak" })];
             for (const reviewer of pr.reviewers) {
@@ -1040,40 +1033,60 @@ module.exports = plugin.defineWindow((ctx) => {
                 ? `Submit review (${actions.draftCount} draft${actions.draftCount === 1 ? "" : "s"})`
                 : "Submit review";
         const submitInk = ui.hex("#ffffff");
-        children.push(
-            ui.row({ w: "full", gap: 6, wrap: true, justify: "end" }, [
-                ui.button({
-                    key: "pr-ask-agent",
-                    text: "Ask agent to review",
-                    icon: "prompt",
-                    size: "small",
-                    variant: "neutral",
-                    onPress: view.Handler(() => actions.onAskAgent()),
+        const actionChildren = [];
+        if (pr.checks.length > 0) {
+            const tone = checkTone(checks.tone === "failure" ? "failure" : checks.tone === "pending" ? "pending" : checks.tone === "success" ? "success" : "neutral");
+            actionChildren.push(
+                ui.pill({
+                    key: "pr-checks-pill",
+                    text: checks.label,
+                    icon: format.checkIcon(
+                        checks.tone === "success"
+                            ? "success"
+                            : checks.tone === "failure"
+                              ? "failure"
+                              : checks.tone === "pending"
+                                ? "pending"
+                                : "neutral",
+                    ),
+                    tone,
+                    onPress: view.Handler(() => state.setActiveReviewTab(scope, "checks")),
                 }),
-                ui.row(
-                    {
-                        key: "pr-submit-review",
-                        role: "button",
-                        label: submitLabel,
-                        focusable: true,
-                        cursor: "pointer",
-                        gap: 6,
-                        align: "center",
-                        h: 24,
-                        px: 10,
-                        radius: 6,
-                        fill: ui.hex("#238636"),
-                        hover: ui.hex("#2ea043"),
-                        press: ui.hex("#1f883d"),
-                        border: ui.hex("#ffffff26"),
-                        borderWidth: 1,
-                        help: "Open the review dialog",
-                        onPress: view.Handler(actions.onOpenReview),
-                    },
-                    [ui.icon("review", { size: 14, color: submitInk }), ui.text(submitLabel, { size: 12, weight: "medium", color: submitInk, noWrap: true })],
-                ),
-            ]),
+            );
+        }
+        actionChildren.push(
+            ui.button({
+                key: "pr-ask-agent",
+                text: "Ask agent to review",
+                icon: "prompt",
+                size: "small",
+                variant: "neutral",
+                onPress: view.Handler(() => actions.onAskAgent()),
+            }),
+            ui.row(
+                {
+                    key: "pr-submit-review",
+                    role: "button",
+                    label: submitLabel,
+                    focusable: true,
+                    cursor: "pointer",
+                    gap: 6,
+                    align: "center",
+                    h: 24,
+                    px: 10,
+                    radius: 6,
+                    fill: ui.hex("#238636"),
+                    hover: ui.hex("#2ea043"),
+                    press: ui.hex("#1f883d"),
+                    border: ui.hex("#ffffff26"),
+                    borderWidth: 1,
+                    help: "Open the review dialog",
+                    onPress: view.Handler(actions.onOpenReview),
+                },
+                [ui.icon("review", { size: 14, color: submitInk }), ui.text(submitLabel, { size: 12, weight: "medium", color: submitInk, noWrap: true })],
+            ),
         );
+        children.push(ui.row({ w: "full", gap: 6, wrap: true, justify: "end" }, actionChildren));
         const header = ui.col(
             {
                 key: "ghr-header",
