@@ -281,6 +281,14 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     }
 
+    function dynamicEditorVersions() {
+        let out = "";
+        if (inlineEditor) out += `:i${inlineEditor.editor.Version()}`;
+        for (const editor of draftEditors.values()) out += `:d${editor.Version()}`;
+        for (const editor of replyEditors.values()) out += `:r${editor.Version()}`;
+        return out;
+    }
+
     function reviewerColor(stateValue) {
         switch (stateValue) {
             case "approved":
@@ -1128,7 +1136,7 @@ module.exports = plugin.defineWindow((ctx) => {
             },
             [
                 ui.row({ w: "full", gap: 6, align: "center", wrap: true }, [
-                    pill("Pending review comment", "warning"),
+                    ui.text("Pending review comment", { size: 11, weight: "medium", color: "status-warning" }),
                     ui.text(`${draft.path}:${draft.line} · ${draft.side === "LEFT" ? "old" : "new"} side`, {
                         size: 11,
                         color: "text-weak",
@@ -1172,7 +1180,7 @@ module.exports = plugin.defineWindow((ctx) => {
             },
             [
                 ui.row({ w: "full", gap: 6, align: "center", wrap: true }, [
-                    pill("New review comment", "warning"),
+                    ui.text("New review comment", { size: 11, weight: "medium", color: "text-weak" }),
                     ui.text(`${current.filePath}:${current.line} · ${current.side === "LEFT" ? "old" : "new"} side`, {
                         size: 11,
                         color: "text-weak",
@@ -1690,7 +1698,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     ),
                 );
             }
-            const diffVersion = `${scope.serverId}:${scope.directory}:${current.path}:${current.patch}:${changed.Version()}:${prDraftKey}:${draftCount}:${viewState.showResolved}`;
+            const diffVersion = `${scope.serverId}:${scope.directory}:${current.path}:${current.patch}:${changed.Version()}:${prDraftKey}:${draftCount}:${viewState.showResolved}${dynamicEditorVersions()}`;
             diffPaneChildren.push(
                 view.Memo(`ghr-diff-${scope.serverId}-${scope.directory}-${current.path}`, diffVersion, () =>
                     renderDiffContent(view, scope, props.sessionId, pr, current, fileThreads, prDraftKey, viewState.showResolved),
@@ -1882,6 +1890,57 @@ module.exports = plugin.defineWindow((ctx) => {
                     const reviewChildren = [ui.row({ w: "full", gap: 6, align: "center", wrap: true }, reviewHeadChildren)];
                     if (item.body && item.body.trim().length > 0) {
                         reviewChildren.push(ui.markdown({ source: item.body, w: "full" }));
+                    }
+                    const reviewNotes = Array.isArray(item.comments) ? item.comments : [];
+                    for (const note of reviewNotes) {
+                        const noteAuthor = note.author ? note.author.login : "ghost";
+                        const noteLocation = `${note.path}:${note.line != null ? note.line : note.originalLine != null ? note.originalLine : "?"}`;
+                        const noteHeadChildren = [
+                            ui.icon("comment", { size: 13, color: "icon-weak" }),
+                            ui.text(noteLocation, { size: 11, mono: true, color: "text-weak", truncate: true, shrink: true }),
+                        ];
+                        if (note.side) noteHeadChildren.push(ui.text(note.side === "LEFT" ? "old side" : "new side", { size: 11, color: "text-weaker" }));
+                        noteHeadChildren.push(ui.text(`@${noteAuthor}`, { size: 11, color: "text-weaker" }));
+                        noteHeadChildren.push(ui.spacer());
+                        if (note.url) {
+                            noteHeadChildren.push(
+                                ui.iconButton({
+                                    key: `review-note-open-${note.id}`,
+                                    icon: "arrow-up-right",
+                                    label: "Open comment on GitHub",
+                                    help: "Open on GitHub",
+                                    size: "small",
+                                    variant: "ghost",
+                                    onPress: view.Handler(() => System.OpenExternal(note.url)),
+                                }),
+                            );
+                        }
+                        const noteChildren = [ui.row({ w: "full", gap: 6, align: "center", wrap: true }, noteHeadChildren)];
+                        if (note.body && note.body.trim().length > 0) {
+                            noteChildren.push(ui.markdown({ source: note.body, size: 12, w: "full" }));
+                        }
+                        reviewChildren.push(
+                            ui.col(
+                                {
+                                    key: `review-note-${item.id}-${note.id}`,
+                                    w: "full",
+                                    fill: "surface-2",
+                                    border: "border-weak",
+                                    borderWidth: 1,
+                                    radius: 4,
+                                    pad: 6,
+                                    gap: 4,
+                                },
+                                noteChildren,
+                            ),
+                        );
+                    }
+                    if (!item.body || item.body.trim().length === 0) {
+                        if (reviewNotes.length === 0) {
+                            reviewChildren.push(
+                                ui.text("No summary or inline comments.", { size: 12, color: "text-weaker" }),
+                            );
+                        }
                     }
                     children.push(
                         ui.col(
@@ -2106,7 +2165,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const activeTab = uiState.activeTab;
         const localeId = I18n.Locale() ? I18n.Locale().id : "";
         const themeId = Theme.Current() ? Theme.Current().id : "";
-        const version = `panel:${changed.Version()}:${props.sessionId}:${scope.serverId}:${scope.directory}:${fileFilter.Version()}:${changesLive.Generation()}:${localeId}:${themeId}:${props.placement}:${Math.round(props.width)}:${Math.round(props.height)}`;
+        const version = `panel:${changed.Version()}:${props.sessionId}:${scope.serverId}:${scope.directory}:${fileFilter.Version()}:${commentEditor.Version()}${dynamicEditorVersions()}:${changesLive.Generation()}:${localeId}:${themeId}:${props.placement}:${Math.round(props.width)}:${Math.round(props.height)}`;
 
         return view.Memo("gh-review-panel", version, () => {
             const entry = state.summaryFor(scope);
@@ -2289,7 +2348,7 @@ module.exports = plugin.defineWindow((ctx) => {
         render: (view) =>
             view.Memo(
                 "gh-review-dialog",
-                `${changed.Version()}:${reviewDialog.action}:${reviewDialog.busy}:${reviewDialog.error || ""}:${state
+                `${changed.Version()}:${summaryEditor.Version()}:${reviewDialog.action}:${reviewDialog.busy}:${reviewDialog.error || ""}:${state
                     .draftsFor(reviewDialog.draftKey)
                     .map((draft) => `${draft.id}:${draft.body}`)
                     .join(",")}`,
