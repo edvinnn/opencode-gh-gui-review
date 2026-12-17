@@ -1419,8 +1419,12 @@ module.exports = plugin.defineWindow((ctx) => {
         );
     }
 
-    function renderDiffContent(view, scope, sessionId, pr, file, threads, prDraftKey, showResolved) {
+    function renderDiffContent(view, scope, sessionId, pr, file, threads, prDraftKey, showResolved, diffPaneWidth) {
         const hunks = parsePatch(file.patch);
+        // Hunks are as wide as the longest code line (the pane scrolls horizontally), so cap
+        // inline review cards to the visible pane width instead of stretching them to the hunk.
+        const attachmentMaxW = Math.max(200, Math.min(860, diffPaneWidth));
+        const outdatedMaxW = Math.max(200, Math.min(784, diffPaneWidth));
         const anchors = new Set();
         for (const hunk of hunks) {
             for (const row of hunk.rows) {
@@ -1564,13 +1568,16 @@ module.exports = plugin.defineWindow((ctx) => {
                             }),
                             addButton,
                         ]),
+                        // The diff scrolls horizontally, so keep rows single-line: wrapping text in a
+                        // scrollX container makes hunk height depend on measured width and leaves a
+                        // large blank gap before the next hunk.
                         ui.text(row.content || " ", {
                             grow: 1,
                             size: 12,
                             mono: true,
                             lineHeight: 18,
                             color: "text-base",
-                            wrap: true,
+                            noWrap: true,
                             selectable: true,
                         }),
                     ];
@@ -1594,7 +1601,18 @@ module.exports = plugin.defineWindow((ctx) => {
                     }
                     if (attachments.length > 0) {
                         hunkChildren.push(
-                            ui.col({ key: `row-attachments-${hunkIndex}-${rowIndex}`, w: "full", pl: 92, pr: 8, py: 2, gap: 4 }, attachments),
+                            ui.col(
+                                {
+                                    key: `row-attachments-${hunkIndex}-${rowIndex}`,
+                                    w: "full",
+                                    maxW: attachmentMaxW,
+                                    pl: 92,
+                                    pr: 8,
+                                    py: 2,
+                                    gap: 4,
+                                },
+                                attachments,
+                            ),
                         );
                     }
                 }
@@ -1611,7 +1629,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 ]),
             ];
             for (const thread of outdatedVisible) outdatedChildren.push(renderThreadCard(view, scope, pr, thread));
-            children.push(ui.col({ key: "ghr-outdated", w: "full", pad: 12, gap: 6 }, outdatedChildren));
+            children.push(ui.col({ key: "ghr-outdated", w: outdatedMaxW, pad: 12, gap: 6 }, outdatedChildren));
         }
 
         return ui.col(
@@ -1959,10 +1977,21 @@ module.exports = plugin.defineWindow((ctx) => {
                     ),
                 );
             }
-            const diffVersion = `${scope.serverId}:${scope.directory}:${current.path}:${current.patch}:${changed.Version()}:${prDraftKey}:${draftCount}:${viewState.showResolved}${dynamicEditorVersions()}`;
+            const diffPaneWidth = Math.max(0, props.width - (!mobile && sidebarVisible ? 257 : 0));
+            const diffVersion = `${scope.serverId}:${scope.directory}:${current.path}:${current.patch}:${changed.Version()}:${prDraftKey}:${draftCount}:${viewState.showResolved}:${Math.round(diffPaneWidth)}${dynamicEditorVersions()}`;
             diffPaneChildren.push(
                 view.Memo(`ghr-diff-${scope.serverId}-${scope.directory}-${current.path}`, diffVersion, () =>
-                    renderDiffContent(view, scope, props.sessionId, pr, current, fileThreads, prDraftKey, viewState.showResolved),
+                    renderDiffContent(
+                        view,
+                        scope,
+                        props.sessionId,
+                        pr,
+                        current,
+                        fileThreads,
+                        prDraftKey,
+                        viewState.showResolved,
+                        diffPaneWidth,
+                    ),
                 ),
             );
         }
