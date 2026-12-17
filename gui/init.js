@@ -1036,7 +1036,7 @@ module.exports = plugin.defineWindow((ctx) => {
             children.push(ui.row({ w: "full", gap: 8, wrap: true, align: "center" }, reviewerChildren));
         }
         children.push(
-            ui.row({ w: "full", gap: 6, wrap: true }, [
+            ui.row({ w: "full", gap: 6, wrap: true, justify: "end" }, [
                 ui.button({
                     key: "pr-ask-agent",
                     text: "Ask agent to review",
