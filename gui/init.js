@@ -1949,6 +1949,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     onPress: view.Handler(() => openInReview(props.sessionId, current)),
                 }),
             );
+            toolbarChildren.push(ui.spacer());
             toolbarChildren.push(
                 ui.row({ key: "ghr-wrap-toggle", gap: 6, align: "center" }, [
                     ui.text("Wrap lines", { size: 11, color: "text-weak", noWrap: true }),
