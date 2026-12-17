@@ -238,19 +238,6 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     }
 
-    function checkTone(value) {
-        switch (value) {
-            case "success":
-                return "success";
-            case "failure":
-                return "danger";
-            case "pending":
-                return "warning";
-            default:
-                return undefined;
-        }
-    }
-
     function fileStatusColor(status) {
         switch (status) {
             case "added":
@@ -896,7 +883,6 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     function renderHeader(view, scope, pr, entry, review, actions) {
-        const checks = format.summarizeChecks(pr.checks);
         const decision = format.reviewDecisionLabel(pr.reviewDecision);
         const loading = Boolean(entry && entry.loading) || Boolean(review && review.loading);
         const topChildren = [
@@ -964,26 +950,6 @@ module.exports = plugin.defineWindow((ctx) => {
         const meta = ui.row({ w: "full", gap: 10, align: "center", wrap: true }, metaChildren);
 
         const badgeChildren = [];
-        if (pr.checks.length > 0) {
-            const tone = checkTone(checks.tone === "failure" ? "failure" : checks.tone === "pending" ? "pending" : checks.tone === "success" ? "success" : "neutral");
-            badgeChildren.push(
-                ui.pill({
-                    key: "pr-checks-pill",
-                    text: checks.label,
-                    icon: format.checkIcon(
-                        checks.tone === "success"
-                            ? "success"
-                            : checks.tone === "failure"
-                              ? "failure"
-                              : checks.tone === "pending"
-                                ? "pending"
-                                : "neutral",
-                    ),
-                    tone,
-                    onPress: view.Handler(() => state.setActiveReviewTab(scope, "checks")),
-                }),
-            );
-        }
         if (decision) {
             const color =
                 pr.reviewDecision === "APPROVED"
@@ -1105,18 +1071,19 @@ module.exports = plugin.defineWindow((ctx) => {
         const files = review ? review.files : EMPTY_FILES;
         const comments = review ? review.comments : EMPTY_COMMENTS;
         const reviews = review ? review.reviews : EMPTY_REVIEWS;
+        const conversationCount = comments.length + reviews.length;
+        const checksSummary = format.summarizeChecks(pr.checks);
         const tabs = [
-            { id: "files", label: "Files", count: files.length },
-            { id: "conversation", label: "Conversation", count: comments.length + reviews.length },
-            { id: "checks", label: "Checks", count: pr.checks.length },
-            { id: "commits", label: "Commits", count: pr.commits.length },
+            { id: "files", text: `Files ${files.length}` },
+            { id: "conversation", text: conversationCount > 0 ? `Conversation ${conversationCount}` : "Conversation" },
+            { id: "checks", text: pr.checks.length > 0 ? `Checks · ${checksSummary.label}` : "Checks" },
+            { id: "commits", text: pr.commits.length > 0 ? `Commits ${pr.commits.length}` : "Commits" },
         ];
         const buttons = tabs.map((tab) => {
             const active = activeTab === tab.id;
-            const showCount = tab.count > 0 || tab.id === "files";
             return ui.button({
                 key: `ghr-tab-${tab.id}`,
-                text: showCount ? `${tab.label} ${tab.count}` : tab.label,
+                text: tab.text,
                 size: "small",
                 variant: active ? "neutral" : "ghost",
                 onPress: view.Handler(() => state.setActiveReviewTab(scope, tab.id)),
