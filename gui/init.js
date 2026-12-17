@@ -111,7 +111,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const key = state.scopeKey(scope);
         let current = fileUiByScope.get(key);
         if (!current) {
-            current = { showResolved: false, sidebarOpen: true, mobileList: true };
+            current = { showResolved: false, sidebarOpen: true, mobileList: true, wrapLines: false };
             fileUiByScope.set(key, current);
         }
         return current;
@@ -899,6 +899,38 @@ module.exports = plugin.defineWindow((ctx) => {
         const checks = format.summarizeChecks(pr.checks);
         const decision = format.reviewDecisionLabel(pr.reviewDecision);
         const loading = Boolean(entry && entry.loading) || Boolean(review && review.loading);
+        let decisionBadge = null;
+        if (decision) {
+            const color =
+                pr.reviewDecision === "APPROVED"
+                    ? "status-success"
+                    : pr.reviewDecision === "CHANGES_REQUESTED"
+                      ? "status-danger"
+                      : "status-warning";
+            const fill =
+                pr.reviewDecision === "APPROVED"
+                    ? "status-success-bg"
+                    : pr.reviewDecision === "CHANGES_REQUESTED"
+                      ? "status-danger-bg"
+                      : "status-warning-bg";
+            decisionBadge = ui.row(
+                {
+                    key: "pr-review-decision-badge",
+                    gap: 4,
+                    align: "center",
+                    px: 8,
+                    py: 2,
+                    radius: 999,
+                    fill,
+                    border: color,
+                    borderWidth: 1,
+                },
+                [
+                    ui.icon(reviewIcon(pr.reviewDecision), { size: 12, color }),
+                    ui.text(decision, { size: 11, weight: "medium", color, noWrap: true }),
+                ],
+            );
+        }
         const topChildren = [
             ui.icon("github", { size: 16, color: "icon-weak" }),
             ui.text(`#${pr.number}`, { size: 13, weight: "semibold", color: "text-weak", tabular: true }),
@@ -911,6 +943,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 }),
             ]),
         ];
+        if (decisionBadge) topChildren.push(decisionBadge);
         if (pr.mergeable === "CONFLICTING") topChildren.push(pill("Conflicts", "danger"));
         topChildren.push(ui.spacer());
         if (loading) topChildren.push(ui.loader({ size: 14 }));
@@ -963,10 +996,42 @@ module.exports = plugin.defineWindow((ctx) => {
         metaChildren.push(ui.text(`${pr.commits.length} ${pr.commits.length === 1 ? "commit" : "commits"}`, { size: 12, color: "text-weak" }));
         const meta = ui.row({ w: "full", gap: 10, align: "center", wrap: true }, metaChildren);
 
-        const badgeChildren = [];
+        const title = ui.text(pr.title, {
+            size: 14,
+            weight: "bold",
+            color: "text-strong",
+            wrap: true,
+            selectable: true,
+        });
+
+        const labelChildren = [];
+        for (const label of pr.labels) labelChildren.push(pill(label, undefined));
+        const labelsRow = labelChildren.length > 0 ? ui.row({ w: "full", gap: 6, align: "center", wrap: true }, labelChildren) : null;
+
+        const children = [top, title, meta];
+        if (labelsRow) children.push(labelsRow);
+        if (pr.reviewers.length > 0) {
+            const reviewerChildren = [ui.text("Reviewers:", { size: 12, color: "text-weak" })];
+            for (const reviewer of pr.reviewers) {
+                reviewerChildren.push(
+                    ui.row({ gap: 3, align: "center" }, [
+                        ui.icon(reviewerIcon(reviewer.state), { size: 13, color: reviewerColor(reviewer.state) }),
+                        ui.text(format.reviewerLabel(reviewer), { size: 11.5, color: "text-base" }),
+                        ui.text(`· ${format.reviewerStateLabel(reviewer)}`, { size: 11.5, color: "text-weak" }),
+                    ]),
+                );
+            }
+            children.push(ui.row({ w: "full", gap: 8, wrap: true, align: "center" }, reviewerChildren));
+        }
+        const submitLabel =
+            actions.draftCount > 0
+                ? `Submit review (${actions.draftCount} draft${actions.draftCount === 1 ? "" : "s"})`
+                : "Submit review";
+        const submitInk = ui.hex("#ffffff");
+        const actionChildren = [];
         if (pr.checks.length > 0) {
             const tone = checkTone(checks.tone === "failure" ? "failure" : checks.tone === "pending" ? "pending" : checks.tone === "success" ? "success" : "neutral");
-            badgeChildren.push(
+            actionChildren.push(
                 ui.pill({
                     key: "pr-checks-pill",
                     text: checks.label,
@@ -984,45 +1049,40 @@ module.exports = plugin.defineWindow((ctx) => {
                 }),
             );
         }
-        if (decision) badgeChildren.push(pill(decision, pr.reviewDecision === "APPROVED" ? "success" : pr.reviewDecision === "CHANGES_REQUESTED" ? "danger" : "warning"));
-        for (const label of pr.labels) badgeChildren.push(pill(label, undefined));
-        const badges = ui.row({ w: "full", gap: 6, align: "center", wrap: true }, badgeChildren);
-
-        const children = [top, ui.text(pr.title, { size: 14, weight: "bold", color: "text-strong", wrap: true, selectable: true }), meta];
-        if (badgeChildren.length > 0) children.push(badges);
-        if (pr.reviewers.length > 0) {
-            const reviewerChildren = [ui.text("Reviewers:", { size: 12, color: "text-weak" })];
-            for (const reviewer of pr.reviewers) {
-                reviewerChildren.push(
-                    ui.row({ gap: 3, align: "center" }, [
-                        ui.icon(reviewerIcon(reviewer.state), { size: 13, color: reviewerColor(reviewer.state) }),
-                        ui.text(format.reviewerLabel(reviewer), { size: 11.5, color: "text-base" }),
-                        ui.text(`· ${format.reviewerStateLabel(reviewer)}`, { size: 11.5, color: "text-weak" }),
-                    ]),
-                );
-            }
-            children.push(ui.row({ w: "full", gap: 8, wrap: true, align: "center" }, reviewerChildren));
-        }
-        children.push(
-            ui.row({ w: "full", gap: 6, wrap: true }, [
-                ui.button({
-                    key: "pr-ask-agent",
-                    text: "Ask agent to review",
-                    icon: "prompt",
-                    size: "small",
-                    variant: "neutral",
-                    onPress: view.Handler(() => actions.onAskAgent()),
-                }),
-                ui.button({
+        actionChildren.push(ui.spacer());
+        actionChildren.push(
+            ui.button({
+                key: "pr-ask-agent",
+                text: "Ask agent to review",
+                icon: "prompt",
+                size: "small",
+                variant: "neutral",
+                onPress: view.Handler(() => actions.onAskAgent()),
+            }),
+            ui.row(
+                {
                     key: "pr-submit-review",
-                    text: actions.draftCount > 0 ? `Submit review (${actions.draftCount} draft${actions.draftCount === 1 ? "" : "s"})` : "Submit review",
-                    icon: "review",
-                    size: "small",
-                    variant: "neutral",
+                    role: "button",
+                    label: submitLabel,
+                    focusable: true,
+                    cursor: "pointer",
+                    gap: 6,
+                    align: "center",
+                    h: 24,
+                    px: 10,
+                    radius: 6,
+                    fill: ui.hex("#238636"),
+                    hover: ui.hex("#2ea043"),
+                    press: ui.hex("#1f883d"),
+                    border: ui.hex("#ffffff26"),
+                    borderWidth: 1,
+                    help: "Open the review dialog",
                     onPress: view.Handler(actions.onOpenReview),
-                }),
-            ]),
+                },
+                [ui.icon("review", { size: 14, color: submitInk }), ui.text(submitLabel, { size: 12, weight: "medium", color: submitInk, noWrap: true })],
+            ),
         );
+        children.push(ui.row({ w: "full", gap: 6, wrap: true }, actionChildren));
         const header = ui.col(
             {
                 key: "ghr-header",
@@ -1419,8 +1479,13 @@ module.exports = plugin.defineWindow((ctx) => {
         );
     }
 
-    function renderDiffContent(view, scope, sessionId, pr, file, threads, prDraftKey, showResolved) {
+    function renderDiffContent(view, scope, sessionId, pr, file, threads, prDraftKey, showResolved, diffPaneWidth, wrapLines) {
         const hunks = parsePatch(file.patch);
+        // In unwrapped mode hunks are as wide as the longest code line (the pane scrolls
+        // horizontally), so cap inline review cards to the visible pane width instead of
+        // stretching them to the hunk.
+        const attachmentMaxW = Math.max(200, Math.min(860, diffPaneWidth));
+        const outdatedMaxW = Math.max(200, Math.min(784, diffPaneWidth));
         const anchors = new Set();
         for (const hunk of hunks) {
             for (const row of hunk.rows) {
@@ -1514,7 +1579,7 @@ module.exports = plugin.defineWindow((ctx) => {
                         key: `row-${hunkIndex}-${rowIndex}`,
                         w: "full",
                         gap: 0,
-                        align: "center",
+                        align: wrapLines ? "start" : "center",
                         hoverGroup: true,
                         hover: "surface-hover",
                     };
@@ -1564,13 +1629,17 @@ module.exports = plugin.defineWindow((ctx) => {
                             }),
                             addButton,
                         ]),
+                        // Unwrapped mode scrolls horizontally, so rows must stay single-line: wrapping
+                        // text in a scrollX container makes hunk height depend on measured width and
+                        // leaves a large blank gap before the next hunk. Wrap mode drops scrollX, so
+                        // rows can wrap at the real pane width without that mismatch.
                         ui.text(row.content || " ", {
                             grow: 1,
                             size: 12,
                             mono: true,
                             lineHeight: 18,
                             color: "text-base",
-                            wrap: true,
+                            ...(wrapLines ? { wrap: true } : { noWrap: true }),
                             selectable: true,
                         }),
                     ];
@@ -1594,7 +1663,18 @@ module.exports = plugin.defineWindow((ctx) => {
                     }
                     if (attachments.length > 0) {
                         hunkChildren.push(
-                            ui.col({ key: `row-attachments-${hunkIndex}-${rowIndex}`, w: "full", pl: 92, pr: 8, py: 2, gap: 4 }, attachments),
+                            ui.col(
+                                {
+                                    key: `row-attachments-${hunkIndex}-${rowIndex}`,
+                                    w: "full",
+                                    maxW: attachmentMaxW,
+                                    pl: 92,
+                                    pr: 8,
+                                    py: 2,
+                                    gap: 4,
+                                },
+                                attachments,
+                            ),
                         );
                     }
                 }
@@ -1611,7 +1691,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 ]),
             ];
             for (const thread of outdatedVisible) outdatedChildren.push(renderThreadCard(view, scope, pr, thread));
-            children.push(ui.col({ key: "ghr-outdated", w: "full", pad: 12, gap: 6 }, outdatedChildren));
+            children.push(ui.col({ key: "ghr-outdated", w: outdatedMaxW, pad: 12, gap: 6 }, outdatedChildren));
         }
 
         return ui.col(
@@ -1622,7 +1702,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 minH: 0,
                 minW: 0,
                 scrollY: true,
-                scrollX: true,
+                ...(wrapLines ? {} : { scrollX: true }),
             },
             children,
         );
@@ -1817,7 +1897,6 @@ module.exports = plugin.defineWindow((ctx) => {
             }
         } else {
             const currentCounts = commentCountsByPath.get(current.path) || { published: 0, unresolved: 0, staged: 0 };
-            const currentStatus = fileStatusFor(scope, pr, current.path);
             const toolbarChildren = [];
             if (mobile) {
                 toolbarChildren.push(
@@ -1871,33 +1950,6 @@ module.exports = plugin.defineWindow((ctx) => {
             );
             for (const counter of renderCommentCounters(currentCounts)) toolbarChildren.push(counter);
             toolbarChildren.push(ui.spacer());
-            toolbarChildren.push(
-                ui.select({
-                    key: "ghr-file-status-select",
-                    w: 188,
-                    value: currentStatus || undefined,
-                    placeholder: "Set file status…",
-                    options: fileReview.FILE_REVIEW_STATUS_OPTIONS,
-                    help: "Select a review status for this file",
-                    onChange: view.Handler((event) => {
-                        const status = fileReview.normalizeFileReviewStatus(event.value);
-                        if (status) setFileStatus(scope, pr, current.path, status);
-                    }),
-                }),
-            );
-            if (currentStatus) {
-                toolbarChildren.push(
-                    ui.iconButton({
-                        key: "ghr-file-status-clear",
-                        icon: "x",
-                        label: "Clear file status",
-                        help: "Clear file status",
-                        size: "small",
-                        variant: "ghost",
-                        onPress: view.Handler(() => setFileStatus(scope, pr, current.path, null)),
-                    }),
-                );
-            }
             if (resolvedCount > 0) {
                 toolbarChildren.push(
                     ui.button({
@@ -1924,6 +1976,22 @@ module.exports = plugin.defineWindow((ctx) => {
                     disabled: current.status === "removed",
                     onPress: view.Handler(() => openInReview(props.sessionId, current)),
                 }),
+            );
+            toolbarChildren.push(ui.spacer());
+            toolbarChildren.push(
+                ui.row({ key: "ghr-wrap-toggle", gap: 6, align: "center" }, [
+                    ui.text("Wrap lines", { size: 11, color: "text-weak", noWrap: true }),
+                    ui.switch({
+                        key: "ghr-toggle-wrap",
+                        checked: viewState.wrapLines,
+                        label: "Wrap lines",
+                        help: viewState.wrapLines ? "Disable line wrapping" : "Wrap long diff lines at the pane width",
+                        onChange: view.Handler((event) => {
+                            viewState.wrapLines = Boolean(event.checked);
+                            notify();
+                        }),
+                    }),
+                ]),
             );
             diffPaneChildren.push(
                 ui.row({ w: "full", gap: 6, align: "center", wrap: true, px: 8, py: 6 }, toolbarChildren),
@@ -1959,10 +2027,22 @@ module.exports = plugin.defineWindow((ctx) => {
                     ),
                 );
             }
-            const diffVersion = `${scope.serverId}:${scope.directory}:${current.path}:${current.patch}:${changed.Version()}:${prDraftKey}:${draftCount}:${viewState.showResolved}${dynamicEditorVersions()}`;
+            const diffPaneWidth = Math.max(0, props.width - (!mobile && sidebarVisible ? 257 : 0));
+            const diffVersion = `${scope.serverId}:${scope.directory}:${current.path}:${current.patch}:${changed.Version()}:${prDraftKey}:${draftCount}:${viewState.showResolved}:${Math.round(diffPaneWidth)}:${viewState.wrapLines ? 1 : 0}${dynamicEditorVersions()}`;
             diffPaneChildren.push(
                 view.Memo(`ghr-diff-${scope.serverId}-${scope.directory}-${current.path}`, diffVersion, () =>
-                    renderDiffContent(view, scope, props.sessionId, pr, current, fileThreads, prDraftKey, viewState.showResolved),
+                    renderDiffContent(
+                        view,
+                        scope,
+                        props.sessionId,
+                        pr,
+                        current,
+                        fileThreads,
+                        prDraftKey,
+                        viewState.showResolved,
+                        diffPaneWidth,
+                        viewState.wrapLines,
+                    ),
                 ),
             );
         }
