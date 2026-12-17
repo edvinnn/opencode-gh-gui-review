@@ -1722,18 +1722,41 @@ module.exports = plugin.defineWindow((ctx) => {
                     );
                     metaChildren.push(ui.spacer());
                     metaChildren.push(
-                        ui.pill({
-                            key: `file-status-${file.path}`,
-                            text: status ? fileReview.fileReviewStatusLabel(status) : "Set status",
-                            icon: status ? fileReview.fileReviewStatusIcon(status) : "plus",
-                            tone: fileReview.fileReviewStatusTone(status),
-                            help: status
-                                ? `File review status: ${fileReview.fileReviewStatusLabel(status)}`
-                                : "Set file review status",
-                            onPress: view.Handler(() => {
-                                void openFileStatusMenu(scope, pr, file.path, `file-status-${file.path}`);
-                            }),
-                        }),
+                        ui.row(
+                            {
+                                key: `file-status-${file.path}`,
+                                gap: 3,
+                                align: "center",
+                                px: 4,
+                                py: 2,
+                                radius: 3,
+                                role: "button",
+                                label: status
+                                    ? `File review status: ${fileReview.fileReviewStatusLabel(status)}`
+                                    : "Set file review status",
+                                focusable: true,
+                                hover: "surface-hover",
+                                press: "surface-press",
+                                help: status
+                                    ? `File review status: ${fileReview.fileReviewStatusLabel(status)}`
+                                    : "Set file review status",
+                                onPress: view.Handler(() => {
+                                    void openFileStatusMenu(scope, pr, file.path, `file-status-${file.path}`);
+                                }),
+                            },
+                            [
+                                ui.icon(status ? fileReview.fileReviewStatusIcon(status) : "plus", {
+                                    size: 11,
+                                    color: fileReview.fileReviewStatusColor(status),
+                                }),
+                                ui.text(status ? fileReview.fileReviewStatusLabel(status) : "Set status", {
+                                    size: 10,
+                                    weight: "medium",
+                                    color: fileReview.fileReviewStatusColor(status),
+                                    noWrap: true,
+                                }),
+                            ],
+                        ),
                     );
                     rowChildren.push(ui.row({ w: "full", gap: 6, align: "center", wrap: true }, metaChildren));
                     return ui.col(

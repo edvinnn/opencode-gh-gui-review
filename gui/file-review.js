@@ -43,6 +43,19 @@ function fileReviewStatusTone(status) {
     }
 }
 
+function fileReviewStatusColor(status) {
+    switch (status) {
+        case "approved":
+            return "status-success";
+        case "viewed":
+            return "status-info";
+        case "needs_more_attention":
+            return "status-warning";
+        default:
+            return "text-weak";
+    }
+}
+
 function fileReviewKey(scope, pr) {
     return `${scope.serverId}\n${scope.directory}\n${pr.number}\n${pr.headSha}`;
 }
@@ -111,6 +124,7 @@ module.exports = {
     fileReviewStatusLabel,
     fileReviewStatusIcon,
     fileReviewStatusTone,
+    fileReviewStatusColor,
     fileReviewKey,
     fileReviewPrefix,
     fileReviewStatusFromMap,
