@@ -1869,7 +1869,6 @@ module.exports = plugin.defineWindow((ctx) => {
             }
         } else {
             const currentCounts = commentCountsByPath.get(current.path) || { published: 0, unresolved: 0, staged: 0 };
-            const currentStatus = fileStatusFor(scope, pr, current.path);
             const toolbarChildren = [];
             if (mobile) {
                 toolbarChildren.push(
@@ -1923,33 +1922,6 @@ module.exports = plugin.defineWindow((ctx) => {
             );
             for (const counter of renderCommentCounters(currentCounts)) toolbarChildren.push(counter);
             toolbarChildren.push(ui.spacer());
-            toolbarChildren.push(
-                ui.select({
-                    key: "ghr-file-status-select",
-                    w: 188,
-                    value: currentStatus || undefined,
-                    placeholder: "Set file status…",
-                    options: fileReview.FILE_REVIEW_STATUS_OPTIONS,
-                    help: "Select a review status for this file",
-                    onChange: view.Handler((event) => {
-                        const status = fileReview.normalizeFileReviewStatus(event.value);
-                        if (status) setFileStatus(scope, pr, current.path, status);
-                    }),
-                }),
-            );
-            if (currentStatus) {
-                toolbarChildren.push(
-                    ui.iconButton({
-                        key: "ghr-file-status-clear",
-                        icon: "x",
-                        label: "Clear file status",
-                        help: "Clear file status",
-                        size: "small",
-                        variant: "ghost",
-                        onPress: view.Handler(() => setFileStatus(scope, pr, current.path, null)),
-                    }),
-                );
-            }
             if (resolvedCount > 0) {
                 toolbarChildren.push(
                     ui.button({
@@ -1967,6 +1939,17 @@ module.exports = plugin.defineWindow((ctx) => {
                 );
             }
             toolbarChildren.push(
+                ui.button({
+                    key: "ghr-open-in-review",
+                    text: "Open in Review tab",
+                    icon: "review",
+                    size: "small",
+                    variant: "ghost",
+                    disabled: current.status === "removed",
+                    onPress: view.Handler(() => openInReview(props.sessionId, current)),
+                }),
+            );
+            toolbarChildren.push(
                 ui.row({ key: "ghr-wrap-toggle", gap: 6, align: "center" }, [
                     ui.text("Wrap lines", { size: 11, color: "text-weak", noWrap: true }),
                     ui.switch({
@@ -1980,17 +1963,6 @@ module.exports = plugin.defineWindow((ctx) => {
                         }),
                     }),
                 ]),
-            );
-            toolbarChildren.push(
-                ui.button({
-                    key: "ghr-open-in-review",
-                    text: "Open in Review tab",
-                    icon: "review",
-                    size: "small",
-                    variant: "ghost",
-                    disabled: current.status === "removed",
-                    onPress: view.Handler(() => openInReview(props.sessionId, current)),
-                }),
             );
             diffPaneChildren.push(
                 ui.row({ w: "full", gap: 6, align: "center", wrap: true, px: 8, py: 6 }, toolbarChildren),
