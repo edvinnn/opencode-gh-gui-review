@@ -108,18 +108,21 @@ module.exports = plugin.defineWindow((ctx) => {
         return current;
     }
 
+    function threadUiKey(scope, threadId) {
+        return `${state.scopeKey(scope)}\u0000${threadId}`;
+    }
+
     function threadUi(scope, thread) {
-        const scopeKey = state.scopeKey(scope);
-        let current = threadUiById.get(thread.id);
-        if (!current || current.scopeKey !== scopeKey) {
+        const key = threadUiKey(scope, thread.id);
+        let current = threadUiById.get(key);
+        if (!current) {
             current = {
-                scopeKey,
                 expanded: !thread.isResolved,
                 replying: false,
                 busy: null,
                 error: null,
             };
-            threadUiById.set(thread.id, current);
+            threadUiById.set(key, current);
         }
         return current;
     }
@@ -382,22 +385,23 @@ module.exports = plugin.defineWindow((ctx) => {
 
     function prune(scope) {
         const scopeKey = state.scopeKey(scope);
+        const scopePrefix = `${scopeKey}\u0000`;
         const review = state.reviewFor(scope);
         const threadIds = new Set();
         for (const thread of review ? review.threads : []) threadIds.add(thread.id);
         const busyThreadIds = new Set();
-        for (const [threadId, uiState] of Array.from(threadUiById.entries())) {
-            if (uiState.scopeKey !== scopeKey) continue;
+        for (const [key, uiState] of Array.from(threadUiById.entries())) {
+            if (!key.startsWith(scopePrefix)) continue;
+            const threadId = key.slice(scopePrefix.length);
             if (uiState.busy != null) {
                 busyThreadIds.add(threadId);
                 continue;
             }
-            if (!threadIds.has(threadId)) threadUiById.delete(threadId);
+            if (!threadIds.has(threadId)) threadUiById.delete(key);
         }
-        const replyPrefix = `${scopeKey}\u0000`;
         for (const key of Array.from(replyEditors.keys())) {
-            if (!key.startsWith(replyPrefix)) continue;
-            const threadId = key.slice(replyPrefix.length);
+            if (!key.startsWith(scopePrefix)) continue;
+            const threadId = key.slice(scopePrefix.length);
             if (threadIds.has(threadId) || busyThreadIds.has(threadId)) continue;
             replyEditors.delete(key);
         }
@@ -426,10 +430,9 @@ module.exports = plugin.defineWindow((ctx) => {
         }
 
         const paths = new Set((review ? review.files : []).map((file) => file.path));
-        const inlinePrefix = `${scopeKey}\u0000`;
         for (const key of Array.from(inlineEditors.keys())) {
-            if (!key.startsWith(inlinePrefix)) continue;
-            const rest = key.slice(inlinePrefix.length);
+            if (!key.startsWith(scopePrefix)) continue;
+            const rest = key.slice(scopePrefix.length);
             const separator = rest.indexOf("\u0000");
             const filePath = separator === -1 ? rest : rest.slice(0, separator);
             if (paths.has(filePath)) continue;
