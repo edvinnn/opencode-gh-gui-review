@@ -108,8 +108,13 @@ module.exports = plugin.defineWindow((ctx) => {
         return current;
     }
 
-    function threadUi(thread) {
-        let current = threadUiById.get(thread.id);
+    function threadUiKey(scope, threadId) {
+        return `${state.scopeKey(scope)}\u0000${threadId}`;
+    }
+
+    function threadUi(scope, thread) {
+        const key = threadUiKey(scope, thread.id);
+        let current = threadUiById.get(key);
         if (!current) {
             current = {
                 expanded: !thread.isResolved,
@@ -117,7 +122,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 busy: null,
                 error: null,
             };
-            threadUiById.set(thread.id, current);
+            threadUiById.set(key, current);
         }
         return current;
     }
@@ -132,13 +137,18 @@ module.exports = plugin.defineWindow((ctx) => {
         return current;
     }
 
-    function replyEditorFor(threadId) {
-        let editor = replyEditors.get(threadId);
+    function replyEditorKey(scope, threadId) {
+        return `${state.scopeKey(scope)}\u0000${threadId}`;
+    }
+
+    function replyEditorFor(scope, threadId) {
+        const key = replyEditorKey(scope, threadId);
+        let editor = replyEditors.get(key);
         if (!editor) {
             editor = ctx.CreateEditor("");
             // Editor slots survive plugin reloads; initial only seeds a brand-new slot.
             editor.SetText("");
-            replyEditors.set(threadId, editor);
+            replyEditors.set(key, editor);
         }
         return editor;
     }
@@ -373,8 +383,72 @@ module.exports = plugin.defineWindow((ctx) => {
 
     // --- Data actions ---------------------------------------------------------------------------
 
+    function prune(scope) {
+        const scopeKey = state.scopeKey(scope);
+        const scopePrefix = `${scopeKey}\u0000`;
+        const review = state.reviewFor(scope);
+        const threadIds = new Set();
+        for (const thread of review ? review.threads : []) threadIds.add(thread.id);
+        const busyThreadIds = new Set();
+        for (const [key, uiState] of Array.from(threadUiById.entries())) {
+            if (!key.startsWith(scopePrefix)) continue;
+            const threadId = key.slice(scopePrefix.length);
+            if (uiState.busy != null) {
+                busyThreadIds.add(threadId);
+                continue;
+            }
+            if (!threadIds.has(threadId)) threadUiById.delete(key);
+        }
+        for (const key of Array.from(replyEditors.keys())) {
+            if (!key.startsWith(scopePrefix)) continue;
+            const threadId = key.slice(scopePrefix.length);
+            if (threadIds.has(threadId) || busyThreadIds.has(threadId)) continue;
+            replyEditors.delete(key);
+        }
+
+        const draftPrefix = `${scope.serverId}\n${scope.directory}\n`;
+        const summaryEntry = state.summaryFor(scope);
+        const summaryPr = summaryEntry ? summaryEntry.pr : null;
+        const activeDraftKey = summaryPr ? state.draftKey(scope, summaryPr.number) : null;
+        for (const key of state.draftKeys()) {
+            if (key === activeDraftKey || !key.startsWith(draftPrefix)) continue;
+            state.clearDrafts(key);
+        }
+        const activeDraftIds = new Set(
+            activeDraftKey ? state.draftsFor(activeDraftKey).map((draft) => draft.id) : [],
+        );
+        for (const key of Array.from(draftEditors.keys())) {
+            const separator = key.lastIndexOf("\u0000");
+            const prDraftKey = separator === -1 ? key : key.slice(0, separator);
+            if (!prDraftKey.startsWith(draftPrefix)) continue;
+            if (prDraftKey !== activeDraftKey) {
+                draftEditors.delete(key);
+                continue;
+            }
+            const draftId = separator === -1 ? "" : key.slice(separator + 1);
+            if (!activeDraftIds.has(draftId)) draftEditors.delete(key);
+        }
+
+        const paths = new Set((review ? review.files : []).map((file) => file.path));
+        for (const key of Array.from(inlineEditors.keys())) {
+            if (!key.startsWith(scopePrefix)) continue;
+            const rest = key.slice(scopePrefix.length);
+            const separator = rest.indexOf("\u0000");
+            const filePath = separator === -1 ? rest : rest.slice(0, separator);
+            if (paths.has(filePath)) continue;
+            inlineEditors.delete(key);
+            if (inlineEditor && inlineEditor.key === key) {
+                inlineEditor.editor.Blur();
+                inlineEditor = null;
+            }
+        }
+    }
+
     function refresh(scope) {
-        void state.ensureReview(scope, true).catch(() => {});
+        void state
+            .ensureReview(scope, true)
+            .then(() => prune(scope))
+            .catch(() => {});
     }
 
     function openInlineEditor(scope, filePath, side, line) {
@@ -435,9 +509,9 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     async function submitReply(scope, pr, thread) {
-        const uiState = threadUi(thread);
+        const uiState = threadUi(scope, thread);
         const root = thread.comments && thread.comments[0];
-        const editor = replyEditorFor(thread.id);
+        const editor = replyEditorFor(scope, thread.id);
         const body = editor.Text().trim();
         if (!root || !body || uiState.busy) return;
         uiState.busy = "reply";
@@ -457,6 +531,7 @@ module.exports = plugin.defineWindow((ctx) => {
             editor.SetText("");
             uiState.replying = false;
             await state.ensureReview(scope, true);
+            prune(scope);
         } catch (error) {
             uiState.error = error instanceof Error ? error.message : String(error);
         } finally {
@@ -466,7 +541,7 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     async function toggleResolved(scope, pr, thread) {
-        const uiState = threadUi(thread);
+        const uiState = threadUi(scope, thread);
         if (uiState.busy) return;
         uiState.busy = "resolve";
         uiState.error = null;
@@ -484,6 +559,7 @@ module.exports = plugin.defineWindow((ctx) => {
             }
             uiState.expanded = !nextResolved;
             await state.ensureReview(scope, true);
+            prune(scope);
         } catch (error) {
             uiState.error = error instanceof Error ? error.message : String(error);
         } finally {
@@ -511,6 +587,7 @@ module.exports = plugin.defineWindow((ctx) => {
             }
             commentEditor.SetText("");
             await state.ensureReview(scope, true);
+            prune(scope);
         } catch (error) {
             uiState.error = error instanceof Error ? error.message : String(error);
         } finally {
@@ -576,6 +653,7 @@ module.exports = plugin.defineWindow((ctx) => {
             const count = comments.length;
             clearDrafts(prDraftKey);
             await state.ensureReview(scope, true);
+            prune(scope);
             Toast.Success(
                 `Review submitted on #${pr.number}`,
                 count > 0 ? `${count} inline ${count === 1 ? "comment" : "comments"} included.` : undefined,
@@ -919,7 +997,7 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     function renderThreadCard(view, scope, pr, thread) {
-        const uiState = threadUi(thread);
+        const uiState = threadUi(scope, thread);
         const root = thread.comments && thread.comments[0];
         const commentCount = thread.comments ? thread.comments.length : 0;
 
@@ -1047,7 +1125,7 @@ module.exports = plugin.defineWindow((ctx) => {
         }
 
         if (uiState.replying) {
-            const editor = replyEditorFor(thread.id);
+            const editor = replyEditorFor(scope, thread.id);
             children.push(
                 ui.col({ w: "full", gap: 6 }, [
                     ui.field({
@@ -1097,7 +1175,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     variant: "ghost",
                     disabled: !root || uiState.busy != null,
                     onPress: view.Handler(() => {
-                        if (!uiState.replying) replyEditorFor(thread.id);
+                        if (!uiState.replying) replyEditorFor(scope, thread.id);
                         uiState.replying = !uiState.replying;
                         uiState.error = null;
                         notify();

@@ -292,14 +292,18 @@ function createState(options) {
         if (!list) return;
         const next = list.filter((draft) => draft.id !== id);
         if (next.length === list.length) return;
-        drafts.set(key, next);
+        if (next.length === 0) drafts.delete(key);
+        else drafts.set(key, next);
         notify();
     }
 
     function clearDrafts(key) {
-        if (!drafts.has(key)) return;
-        drafts.set(key, []);
+        if (!drafts.delete(key)) return;
         notify();
+    }
+
+    function draftKeys() {
+        return Array.from(drafts.keys());
     }
 
     return {
@@ -317,6 +321,7 @@ function createState(options) {
         scheduleSummary,
         ensureReview,
         draftsFor,
+        draftKeys,
         addDraft,
         updateDraft,
         removeDraft,

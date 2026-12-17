@@ -116,3 +116,36 @@ describe("ensureReview", () => {
     expect(entry.error.code).toBe("timeout")
   })
 })
+
+describe("drafts", () => {
+  it("evicts draft entries when their last draft is removed or cleared", () => {
+    const f = fixture("drafts-server")
+    const key = f.state.draftKey(f.scope, 7)
+    const otherKey = f.state.draftKey({ serverId: "other-server", directory: "/repo" }, 7)
+    const draft = (id: string) => ({
+      id,
+      path: "src/a.ts",
+      line: 1,
+      side: "RIGHT",
+      body: "note",
+      createdAt: 1,
+    })
+
+    f.state.addDraft(key, draft("one"))
+    f.state.addDraft(key, draft("two"))
+    f.state.addDraft(otherKey, draft("three"))
+    expect(f.state.draftKeys()).toEqual(expect.arrayContaining([key, otherKey]))
+
+    f.state.removeDraft(key, "one")
+    expect(f.state.draftsFor(key).map((item: any) => item.id)).toEqual(["two"])
+    expect(f.state.draftKeys()).toEqual(expect.arrayContaining([key, otherKey]))
+
+    f.state.removeDraft(key, "two")
+    expect(f.state.draftsFor(key)).toEqual([])
+    expect(f.state.draftKeys()).toEqual([otherKey])
+
+    f.state.clearDrafts(otherKey)
+    expect(f.state.draftsFor(otherKey)).toEqual([])
+    expect(f.state.draftKeys()).toEqual([])
+  })
+})
