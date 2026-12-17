@@ -85,6 +85,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const draftEditors = new Map();
     const inlineEditors = new Map();
     let inlineEditor = null;
+    let pendingReviewFocus = null;
 
     const fileUiByScope = new Map();
     const threadUiById = new Map();
@@ -669,11 +670,22 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     }
 
-    function openInReview(sessionId, file) {
-        const live = changesLive.State() === "active" ? changesLive.Get() : null;
+    function applyPendingReviewFocus() {
+        if (!pendingReviewFocus || changesLive.State() !== "active") return;
+        const live = changesLive.Get();
         if (!live) return;
-        live.open(sessionId);
-        live.focus(sessionId, file.path);
+        const target = pendingReviewFocus;
+        pendingReviewFocus = null;
+        live.focus(target.sessionId, target.path);
+    }
+
+    // Opening the built-in Review panel wakes its plugin, which then provides `review.changes`.
+    changesLive.Changed.Connect(applyPendingReviewFocus);
+
+    function openInReview(sessionId, file) {
+        pendingReviewFocus = { sessionId, path: file.path };
+        Layout.OpenPanel("review:changes", { sessionId });
+        applyPendingReviewFocus();
     }
 
     function selectFile(scope, path) {
@@ -1747,19 +1759,17 @@ module.exports = plugin.defineWindow((ctx) => {
                     }),
                 );
             }
-            if (changesLive.State() === "active") {
-                toolbarChildren.push(
-                    ui.button({
-                        key: "ghr-open-in-review",
-                        text: "Open in Review tab",
-                        icon: "review",
-                        size: "small",
-                        variant: "ghost",
-                        disabled: current.status === "removed",
-                        onPress: view.Handler(() => openInReview(props.sessionId, current)),
-                    }),
-                );
-            }
+            toolbarChildren.push(
+                ui.button({
+                    key: "ghr-open-in-review",
+                    text: "Open in Review tab",
+                    icon: "review",
+                    size: "small",
+                    variant: "ghost",
+                    disabled: current.status === "removed",
+                    onPress: view.Handler(() => openInReview(props.sessionId, current)),
+                }),
+            );
             diffPaneChildren.push(
                 ui.row({ w: "full", gap: 6, align: "center", px: 8, py: 6 }, toolbarChildren),
                 ui.divider(),
