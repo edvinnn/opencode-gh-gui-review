@@ -2434,7 +2434,9 @@ module.exports = plugin.defineWindow((ctx) => {
 
     function scheduleSummaryForSession(session) {
         if (!session || !session.directory) return;
-        state.scheduleSummary({ serverId: session.serverId || "", directory: session.directory });
+        // The summary cache is keyed by directory, not branch or session, so revalidate when the
+        // routed session changes instead of trusting a PR fetched for another branch.
+        state.scheduleSummary({ serverId: session.serverId || "", directory: session.directory }, true);
     }
 
     Sessions.RoutedChanged.Connect((session) => {
