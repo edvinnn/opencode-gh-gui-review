@@ -136,6 +136,8 @@ module.exports = plugin.defineWindow((ctx) => {
         let editor = replyEditors.get(threadId);
         if (!editor) {
             editor = ctx.CreateEditor("");
+            // Editor slots survive plugin reloads; initial only seeds a brand-new slot.
+            editor.SetText("");
             replyEditors.set(threadId, editor);
         }
         return editor;
@@ -145,8 +147,10 @@ module.exports = plugin.defineWindow((ctx) => {
         const key = `${prDraftKey}\u0000${draft.id}`;
         let editor = draftEditors.get(key);
         if (!editor) {
-            editor = ctx.CreateEditor(draft.body || "");
+            editor = ctx.CreateEditor("");
             draftEditors.set(key, editor);
+            // A reused host editor slot can carry text from before a plugin reload.
+            editor.SetText(draft.body || "");
             editor.Changed.Connect((text) => {
                 state.updateDraft(prDraftKey, draft.id, text);
             });
