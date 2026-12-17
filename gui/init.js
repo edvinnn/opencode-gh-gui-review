@@ -1054,6 +1054,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 }),
             );
         }
+        actionChildren.push(ui.spacer());
         actionChildren.push(
             ui.button({
                 key: "pr-ask-agent",
@@ -1086,7 +1087,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 [ui.icon("review", { size: 14, color: submitInk }), ui.text(submitLabel, { size: 12, weight: "medium", color: submitInk, noWrap: true })],
             ),
         );
-        children.push(ui.row({ w: "full", gap: 6, wrap: true, justify: "end" }, actionChildren));
+        children.push(ui.row({ w: "full", gap: 6, wrap: true }, actionChildren));
         const header = ui.col(
             {
                 key: "ghr-header",
