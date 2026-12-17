@@ -2387,21 +2387,14 @@ module.exports = plugin.defineWindow((ctx) => {
             kind: "tab",
             icon: "github",
         },
-        label: (view, props) => {
-            const scope = scopeFor(props.sessionId, "");
+        tabTitle: (sessionId) => {
+            const scope = scopeFor(sessionId, "");
             const entry = state.summaryFor(scope);
             const pr = entry ? entry.pr : null;
             if (!entry && !state.isSummaryInflight(scope)) {
                 task.defer(() => state.scheduleSummary(scope));
             }
-            return view.Memo(`ghr-tab-label-${props.sessionId}`, `${changed.Version()}:${pr ? pr.number : 0}`, () =>
-                ui.text(pr ? `#${pr.number}` : "PR", {
-                    size: 12,
-                    tabular: true,
-                    weight: "medium",
-                    color: props.active ? "text-strong" : "text-weak",
-                }),
-            );
+            return pr ? `#${pr.number}` : "PR";
         },
         render: renderPanel,
     });
