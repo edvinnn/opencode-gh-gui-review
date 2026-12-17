@@ -674,6 +674,36 @@ describe("GitHubService mutations", () => {
     if (!result.ok) expect(result.error.message).toContain("Resource not accessible")
   })
 
+  it("surfaces GitHub's validation detail on a 422 response", async () => {
+    const runner = new FakeRunner((args) => {
+      if (args[0] === "repo") return repoView
+      if (args.includes("POST")) {
+        return {
+          stdout: JSON.stringify({
+            message: "Unprocessable Entity",
+            errors: ["Review cannot approve pull request"],
+          }),
+          stderr: "gh: Unprocessable Entity (HTTP 422)",
+          exitCode: 1,
+        }
+      }
+      throw new Error(`unexpected call: ${args.join(" ")}`)
+    })
+    const service = createGitHubService(runner)
+    const result = await service.submitReview({
+      directory: "/repo",
+      number: 42,
+      commitId: "abc123",
+      event: "APPROVE",
+      body: "LGTM",
+      comments: [],
+    })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.message).toContain("Review cannot approve pull request")
+    expect(result.error.message).toContain("Unprocessable Entity")
+  })
+
   it("adds a conversation comment", async () => {
     const runner = new FakeRunner((args) => {
       if (args[0] === "repo") return repoView

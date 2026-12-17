@@ -168,6 +168,37 @@ function failureMessage(result: GhResult) {
   return body.join(" ").slice(0, 800)
 }
 
+function apiErrorDetail(stdout: string): string | null {
+  const text = cleanOutput(stdout.trim())
+  if (!text.startsWith("{")) return null
+  try {
+    const parsed = JSON.parse(text) as { message?: unknown; errors?: unknown }
+    const message = typeof parsed.message === "string" ? parsed.message.trim() : ""
+    const errors: unknown[] = Array.isArray(parsed.errors)
+      ? parsed.errors
+      : parsed.errors != null
+        ? [parsed.errors]
+        : []
+    const details: string[] = []
+    for (const entry of errors) {
+      if (typeof entry === "string" && entry.trim()) {
+        details.push(entry.trim())
+      } else if (entry && typeof entry === "object") {
+        const record = entry as Record<string, unknown>
+        const entryMessage = typeof record.message === "string" ? record.message.trim() : ""
+        const field = typeof record.field === "string" ? record.field.trim() : ""
+        const code = typeof record.code === "string" ? record.code.trim() : ""
+        const textValue = entryMessage || code
+        if (textValue) details.push(field && !textValue.toLowerCase().includes(field.toLowerCase()) ? `${field}: ${textValue}` : textValue)
+      }
+    }
+    if (details.length > 0) return message ? `${details.join("; ")} (${message})` : details.join("; ")
+    return message || null
+  } catch {
+    return null
+  }
+}
+
 function classifyFailure(result: GhResult): GhCommandError {
   if (result.spawnError === "ENOENT" || result.spawnError === "EACCES") {
     return new GhCommandError(
@@ -194,8 +225,10 @@ function classifyFailure(result: GhResult): GhCommandError {
   }
 
   const raw = cleanOutput(result.stderr.trim() || result.stdout.trim())
-  const lower = raw.toLowerCase()
+  const combined = cleanOutput([result.stderr, result.stdout].filter(Boolean).join("\n"))
+  const lower = combined.toLowerCase()
   const message = failureMessage(result)
+  const detail = apiErrorDetail(result.stdout)
   const fallback = message || `gh exited with code ${result.exitCode ?? "unknown"}`
 
   if (lower.includes("not a git repository")) {
@@ -230,6 +263,10 @@ function classifyFailure(result: GhResult): GhCommandError {
       "GitHub CLI is not signed in.",
       "Run `gh auth login` in a terminal, then refresh.",
     )
+  }
+
+  if (/\(HTTP 422\)/i.test(result.stderr) && detail) {
+    return new GhCommandError("api", detail)
   }
 
   if (lower.includes("could not resolve to a pullrequest") || lower.includes("http 404") || lower.includes("not found")) {
