@@ -10,6 +10,7 @@ const { createState } = loadCjs<{
   createState: (options: {
     rpc: (scope: Scope, method: string, input: unknown) => Promise<any>
     notify?: () => void
+    onDraftsChanged?: () => void
   }) => any
 }>("gui/state.js")
 
@@ -147,5 +148,53 @@ describe("drafts", () => {
     f.state.clearDrafts(otherKey)
     expect(f.state.draftsFor(otherKey)).toEqual([])
     expect(f.state.draftKeys()).toEqual([])
+  })
+
+  it("notifies persistence hooks and snapshots/restores draft entries", () => {
+    let changedCount = 0
+    const state = createState({
+      rpc: async () => {
+        throw new Error("not used")
+      },
+      onDraftsChanged: () => {
+        changedCount++
+      },
+    })
+    const scope = { serverId: "srv", directory: "/repo" }
+    const key = state.draftKey(scope, 7)
+    const draft = { id: "one", path: "src/a.ts", line: 1, side: "RIGHT", body: "first", createdAt: 10 }
+
+    state.addDraft(key, draft)
+    expect(changedCount).toBe(1)
+
+    state.updateDraft(key, "one", "edited")
+    expect(changedCount).toBe(2)
+    state.updateDraft(key, "one", "edited")
+    expect(changedCount).toBe(2)
+
+    const snapshot = state.draftEntriesSnapshot()
+    expect(snapshot[key]).toEqual([{ ...draft, body: "edited" }])
+    snapshot[key][0].body = "mutated outside"
+    expect(state.draftsFor(key)[0].body).toBe("edited")
+
+    state.updateDraft(key, "one", "local edit")
+    const restored = state.restoreDrafts({
+      [key]: [
+        { ...draft, body: "stale duplicate" },
+        { ...draft, id: "two", body: "restored" },
+      ],
+    })
+    expect(restored).toBe(true)
+    expect(changedCount).toBe(3)
+    expect(state.draftsFor(key).map((item: any) => `${item.id}:${item.body}`)).toEqual([
+      "one:local edit",
+      "two:restored",
+    ])
+    expect(state.restoreDrafts({ [key]: [{ ...draft, id: "two", body: "again" }] })).toBe(false)
+
+    state.removeDraft(key, "one")
+    expect(changedCount).toBe(4)
+    state.clearDrafts(key)
+    expect(changedCount).toBe(5)
   })
 })

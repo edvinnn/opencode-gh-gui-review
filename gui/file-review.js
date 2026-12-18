@@ -7,6 +7,7 @@ const FILE_REVIEW_STATUS_OPTIONS = [
 ];
 
 const FILE_REVIEW_STATUSES = FILE_REVIEW_STATUS_OPTIONS.map((option) => option.value);
+const REVIEWED_STATUSES = ["approved", "viewed"];
 
 function normalizeFileReviewStatus(value) {
     return FILE_REVIEW_STATUSES.includes(value) ? value : null;
@@ -102,6 +103,16 @@ function fileMatchesPath(file, path) {
     return file.path === path || (Boolean(file.previousPath) && file.previousPath === path);
 }
 
+function fileReviewProgress(files, statusForPath) {
+    const list = Array.isArray(files) ? files : [];
+    let reviewed = 0;
+    for (const file of list) {
+        const status = typeof statusForPath === "function" ? statusForPath(file.path) : null;
+        if (REVIEWED_STATUSES.includes(status)) reviewed++;
+    }
+    return { reviewed, total: list.length };
+}
+
 function commentCountsForFile(file, threads, drafts) {
     let published = 0;
     let unresolved = 0;
@@ -130,5 +141,6 @@ module.exports = {
     fileReviewStatusFromMap,
     updateFileReviewMap,
     dropOtherFileReviewHeads,
+    fileReviewProgress,
     commentCountsForFile,
 };

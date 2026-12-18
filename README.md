@@ -26,7 +26,7 @@ A local GUI plugin for OpenCode Desktop that adds a full GitHub pull request rev
 
 ## Requirements
 
-- OpenCode Desktop **2.6.0+** with Psychoscript GUI plugins (GUI contract 1.21).
+- OpenCode Desktop **2.6.4+** with Psychoscript GUI plugins (GUI contract 1.22).
 - [GitHub CLI](https://cli.github.com/) installed and on `PATH`, signed in with `gh auth login`.
   - Read features need an account that can read the repository.
   - Comments, replies, resolving threads, and submitting reviews write to GitHub as the `gh` user, so the token needs the relevant `repo` permissions.
@@ -47,7 +47,7 @@ OpenCode Desktop reads GUI plugin entries from your **global** `opencode.jsonc` 
 
 The repository's `package.json` exports `./gui-experimental` as `./gui/plugin.toml`; Desktop loads the Psychoscript GUI from `gui/` and the server part from `src/index.ts`.
 
-The first time the plugin loads, Desktop asks you to **Enable plugin "GitHub Pull Request Review"**. It lists the `server-write` capability — needed for the GUI to call this plugin's server RPC methods — and waits for approval before running. The approval is tied to the plugin files' SHA-256, so editing files later asks again (except in `--plugin-dir` dev runs).
+The first time the plugin loads, Desktop asks you to **Enable plugin "GitHub Pull Request Review"**. It lists the `server-rpc` capability — needed for the GUI to call this plugin's server RPC methods — and waits for approval before running. The approval is tied to the plugin files' SHA-256, so editing files later asks again (except in `--plugin-dir` dev runs).
 
 Then check **Settings → Extensions → Plugins**: `gh-review` should appear with its state and capabilities. If it is not listed, make sure the global config file is the one Desktop's local server reads and that `gui/plugin.toml` exists.
 
@@ -118,6 +118,7 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 3. Open the full panel any of these ways:
    - Click the composer pill → **Open pull request review**.
    - Side panel **+** menu → **Pull request**.
+   - Session row context menu → **Pull request**, or the composer **+** menu → **Open pull request review**.
    - Command palette → **Open pull request review** (default keybind `Ctrl/Cmd+Alt+P`, changeable in Settings → Shortcuts).
    - Type `/pr` in the composer.
 4. In **Files**, click a line's `+` button (appears on hover in the gutter) to add an inline comment draft, or click and drag from the `+` button to select a multi-line range, then click **Add review comment**. Click **Submit review** in the header to submit a `Comment`, `Approve`, or `Request changes` review with your drafts.
@@ -127,7 +128,7 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 ## Notes and limitations
 
 - The plugin runs `gh` on the server side in the session directory (`session.directory`). It requires `gh` to be available in the environment where OpenCode's server runs.
-- Draft inline comments are kept in the window's memory until submitted; closing/reloading the window or reloading the plugin discards unsubmitted drafts.
+- Draft inline comment text is persisted in the plugin's confined data directory (`drafts.json`, reloaded on startup) so unsubmitted drafts survive window/plugin reloads and app restarts. The file is plaintext; drafts are removed after submission or when cleared.
 - Loaded PR files, threads, and conversation data are cached per server and session directory while the plugin stays loaded, so switching side-panel tabs shows the previous data immediately; stale data refreshes in the background and Refresh always reloads.
 - The diff view is a custom `ui.*` rendering of GitHub's plain-text patch (no syntax highlighting). This preserves inline line-anchored review threads and the hover `+` draft flow, which the native `ui.diffView` does not expose for custom PR patches.
 - Only the PR associated with the current branch is detected (`gh pr view`); there is no PR picker for arbitrary PRs.
@@ -142,7 +143,7 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 - `src/rpc.ts` — shared Zod schemas and RPC definition (`GhReviewRpc`, id `gh-review`) used by server and tests.
 - `src/server/gh.ts` — runs the `gh` binary with timeouts/abort support and classifies failures (`gh-missing`, `unauthenticated`, `not-git`, `no-pr`, etc.).
 - `src/server/github.ts` — GitHub service: `gh pr view`, REST (`gh api`) for files/comments/reviews, GraphQL for review threads, and mutations (create review, reply, resolve/unresolve, conversation comment). The runner is injectable for tests.
-- `gui/plugin.toml` — Psychoscript GUI manifest (`id = "gh-review"`, contract `1.21`, `capabilities = ["server-write"]`).
+- `gui/plugin.toml` — Psychoscript GUI manifest (`id = "gh-review"`, contract `1.22`, `capabilities = ["server-rpc"]`).
 - `gui/init.js` — GUI window half (`plugin.defineWindow`) and composition root: host services, RPC bridge, shared wiring, and the plugin contributions (panel, command, side-panel menu row, composer pill, review dialog).
 - `gui/actions.js` — RPC-backed actions and mutations: refresh/prune of stale entries, inline drafts, replies, resolve toggles, conversation comments, the review dialog flow, per-file statuses.
 - `gui/editors.js` — host-owned editor slots: fixed filter/comment/summary fields plus dynamic reply/draft/inline maps.
@@ -151,6 +152,7 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 - `gui/render-*.js` — `ui.*` renderers: `render-panel` (panel root, empty state, tabs), `render-header`, `render-files` (file list + diff pane), `render-diff` (hunk rows, `+` anchors, attached cards), `render-conversation`, `render-checks-commits`, `render-dialog`.
 - `gui/format-ui.js` — shared UI building blocks: pills, avatars, status colors/icons/verbs, time labels, error card.
 - `gui/state.js` — cached PR summary/review data, pending inline draft comments, and async loading state.
+- `gui/draft-storage.js` — debounced, confined persistence (`App.*Data*Async`) for unsubmitted review drafts.
 - `gui/diff.js` — unified patch parser plus row helpers used by the custom diff renderer.
 - `gui/file-review.js` — per-file review statuses, persistence-map helpers, and inline comment counters.
 - `gui/format.js`, `gui/prompts.js` — formatting and agent prompt builders.
