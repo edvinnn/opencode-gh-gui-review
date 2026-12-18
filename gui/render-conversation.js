@@ -3,7 +3,7 @@
 
 const ui = require("@opencode/ui");
 const format = require("./format");
-const { pill, avatar, reviewIcon, reviewColor, reviewVerb, renderErrorBlock } = require("./format-ui");
+const { badge, avatar, reviewIcon, reviewColor, reviewVerb, renderErrorBlock } = require("./format-ui");
 
 const EMPTY_COMMENTS = [];
 const EMPTY_REVIEWS = [];
@@ -50,7 +50,7 @@ function createConversationRenderer(options) {
                 ]),
             ];
             const decision = format.reviewDecisionLabel(pr.reviewDecision);
-            if (decision) descriptionHeadChildren.push(pill(decision, undefined));
+            if (decision) descriptionHeadChildren.push(badge(decision));
             const descriptionChildren = [ui.row({ w: "full", gap: 8, align: "center", wrap: true }, descriptionHeadChildren)];
             descriptionChildren.push(
                 pr.body && pr.body.trim().length > 0
@@ -98,9 +98,9 @@ function createConversationRenderer(options) {
                             }),
                         ]),
                     ];
-                    if (isAuthor) commentHeadChildren.push(pill("Author", undefined));
+                    if (isAuthor) commentHeadChildren.push(badge("Author"));
                     if (comment.association && comment.association !== "NONE") {
-                        commentHeadChildren.push(pill(String(comment.association).toLowerCase(), undefined));
+                        commentHeadChildren.push(badge(String(comment.association).toLowerCase()));
                     }
                     if (comment.url) {
                         commentHeadChildren.push(

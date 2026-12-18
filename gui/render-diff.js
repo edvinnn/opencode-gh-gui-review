@@ -6,7 +6,7 @@ const ui = require("@opencode/ui");
 const format = require("./format");
 const prompts = require("./prompts");
 const { parsePatch, lineForSide, anchorForRow } = require("./diff");
-const { pill, avatar } = require("./format-ui");
+const { badge, avatar } = require("./format-ui");
 
 function createDiffRenderer(options) {
     const state = options.state;
@@ -29,7 +29,7 @@ function createDiffRenderer(options) {
                 ui.icon("comment", { size: 14, color: "icon-weak" }),
                 ui.text("Unresolved", { size: 12, weight: "medium", color: "text-strong" }),
             ];
-            if (thread.isOutdated) headChildren.push(pill("Outdated", undefined));
+            if (thread.isOutdated) headChildren.push(badge("Outdated"));
             headChildren.push(
                 ui.text(`${commentCount} ${commentCount === 1 ? "comment" : "comments"}`, { size: 12, color: "text-weak" }),
             );
