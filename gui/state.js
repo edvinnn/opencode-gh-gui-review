@@ -18,8 +18,8 @@ function createState(options) {
     const onDraftsChanged =
         typeof options.onDraftsChanged === "function" ? options.onDraftsChanged : null;
 
-    function draftsChanged() {
-        if (onDraftsChanged) onDraftsChanged();
+    function draftsChanged(immediate) {
+        if (onDraftsChanged) onDraftsChanged(Boolean(immediate));
     }
 
     const summaries = new Map();
@@ -276,7 +276,7 @@ function createState(options) {
 
     function addDraft(key, draft) {
         drafts.set(key, [...(drafts.get(key) || []), draft]);
-        draftsChanged();
+        draftsChanged(true);
         notify();
     }
 
@@ -291,7 +291,7 @@ function createState(options) {
         });
         if (!changed) return;
         drafts.set(key, next);
-        draftsChanged();
+        draftsChanged(false);
         // Deliberately quiet for renders: called from an editor's Changed signal on every keystroke.
     }
 
@@ -302,13 +302,13 @@ function createState(options) {
         if (next.length === list.length) return;
         if (next.length === 0) drafts.delete(key);
         else drafts.set(key, next);
-        draftsChanged();
+        draftsChanged(true);
         notify();
     }
 
     function clearDrafts(key) {
         if (!drafts.delete(key)) return;
-        draftsChanged();
+        draftsChanged(true);
         notify();
     }
 
@@ -316,7 +316,9 @@ function createState(options) {
         return Array.from(drafts.keys());
     }
 
+    /** @returns {Record<string, any[]>} */
     function draftEntriesSnapshot() {
+        /** @type {Record<string, any[]>} */
         const entries = {};
         for (const [key, list] of drafts.entries()) {
             entries[key] = list.map((draft) => ({ ...draft }));

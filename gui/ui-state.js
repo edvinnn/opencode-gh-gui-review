@@ -12,7 +12,13 @@ function createUiState(options) {
         const key = state.scopeKey(scope);
         let current = fileUiByScope.get(key);
         if (!current) {
-            current = { showResolved: false, sidebarOpen: true, mobileList: true, wrapLines: false, outdatedOpen: true };
+            current = {
+                showResolved: false,
+                sidebarOpen: true,
+                mobileList: true,
+                wrapLines: false,
+                outdatedOpenByPath: new Map(),
+            };
             fileUiByScope.set(key, current);
         }
         return current;

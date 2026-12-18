@@ -200,7 +200,7 @@ function createDiffRenderer(options) {
                         {
                             key: `thread-toggle-${thread.id}`,
                             w: "full",
-                            title: `Resolved thread · ${commentCount} ${commentCount === 1 ? "comment" : "comments"}`,
+                            title: `Resolved thread · @${root && root.author ? root.author.login : "ghost"} · ${commentCount} ${commentCount === 1 ? "comment" : "comments"}`,
                             icon: "check",
                             badge: thread.isOutdated ? "Outdated" : undefined,
                             open: Boolean(threadUi.expanded),
@@ -645,6 +645,7 @@ function createDiffRenderer(options) {
         const outdatedVisible = outdated.filter(visible);
         if (outdatedVisible.length > 0) {
             const fileUi = uiState.fileUi(scope);
+            const outdatedOpen = fileUi.outdatedOpenByPath.get(file.path) !== false;
             const outdatedChildren = [];
             for (const thread of outdatedVisible) outdatedChildren.push(renderThreadCard(view, scope, pr, thread));
             children.push(
@@ -655,10 +656,10 @@ function createDiffRenderer(options) {
                             w: "full",
                             title: `Outdated threads (${outdatedVisible.length})`,
                             icon: "clock",
-                            open: fileUi.outdatedOpen !== false,
+                            open: outdatedOpen,
                             ghost: true,
                             onToggle: view.Handler((event) => {
-                                fileUi.outdatedOpen = Boolean(event.open);
+                                fileUi.outdatedOpenByPath.set(file.path, Boolean(event.open));
                                 notify();
                             }),
                         },

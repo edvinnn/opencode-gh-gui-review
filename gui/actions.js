@@ -63,24 +63,28 @@ function createActions(options) {
         const draftPrefix = `${scope.serverId}\n${scope.directory}\n`;
         const summaryEntry = state.summaryFor(scope);
         const summaryPr = summaryEntry ? summaryEntry.pr : null;
-        const activeDraftKey = summaryPr ? state.draftKey(scope, summaryPr.number) : null;
-        for (const key of state.draftKeys()) {
-            if (key === activeDraftKey || !key.startsWith(draftPrefix)) continue;
-            state.clearDrafts(key);
-        }
-        const activeDraftIds = new Set(
-            activeDraftKey ? state.draftsFor(activeDraftKey).map((draft) => draft.id) : [],
-        );
-        for (const key of Array.from(editors.draftEditors.keys())) {
-            const separator = key.lastIndexOf("\u0000");
-            const prDraftKey = separator === -1 ? key : key.slice(0, separator);
-            if (!prDraftKey.startsWith(draftPrefix)) continue;
-            if (prDraftKey !== activeDraftKey) {
-                editors.draftEditors.delete(key);
-                continue;
+        if (summaryPr) {
+            // Only prune drafts when the active PR is known: a transient summary error
+            // must not wipe persisted drafts for the whole scope.
+            const activeDraftKey = state.draftKey(scope, summaryPr.number);
+            for (const key of state.draftKeys()) {
+                if (key === activeDraftKey || !key.startsWith(draftPrefix)) continue;
+                state.clearDrafts(key);
             }
-            const draftId = separator === -1 ? "" : key.slice(separator + 1);
-            if (!activeDraftIds.has(draftId)) editors.draftEditors.delete(key);
+            const activeDraftIds = new Set(
+                state.draftsFor(activeDraftKey).map((draft) => draft.id),
+            );
+            for (const key of Array.from(editors.draftEditors.keys())) {
+                const separator = key.lastIndexOf("\u0000");
+                const prDraftKey = separator === -1 ? key : key.slice(0, separator);
+                if (!prDraftKey.startsWith(draftPrefix)) continue;
+                if (prDraftKey !== activeDraftKey) {
+                    editors.draftEditors.delete(key);
+                    continue;
+                }
+                const draftId = separator === -1 ? "" : key.slice(separator + 1);
+                if (!activeDraftIds.has(draftId)) editors.draftEditors.delete(key);
+            }
         }
 
         const paths = new Set((review ? review.files : []).map((file) => file.path));

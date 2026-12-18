@@ -79,8 +79,9 @@ module.exports = plugin.defineWindow((ctx) => {
         return body;
     }
 
+    /** @type {(immediate?: boolean) => void} */
     let persistDrafts = () => {};
-    const state = createState({ rpc: callRpc, notify, onDraftsChanged: () => persistDrafts() });
+    const state = createState({ rpc: callRpc, notify, onDraftsChanged: (immediate) => persistDrafts(immediate) });
     const draftStorage = createDraftStorage({
         App,
         snapshot: () => state.draftEntriesSnapshot(),
@@ -88,7 +89,10 @@ module.exports = plugin.defineWindow((ctx) => {
             if (state.restoreDrafts(entries)) notify();
         },
     });
-    persistDrafts = () => draftStorage.schedule();
+    persistDrafts = (immediate) => {
+        if (immediate) void draftStorage.flush();
+        else draftStorage.schedule();
+    };
     task.defer(() => {
         void draftStorage.load();
     });

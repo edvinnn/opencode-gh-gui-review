@@ -128,7 +128,7 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 ## Notes and limitations
 
 - The plugin runs `gh` on the server side in the session directory (`session.directory`). It requires `gh` to be available in the environment where OpenCode's server runs.
-- Draft inline comment text is persisted in the plugin's confined data directory (`drafts.json`, reloaded on startup) so unsubmitted drafts survive window/plugin reloads and app restarts. The file is plaintext; drafts are removed after submission or when cleared.
+- Draft inline comment text is persisted in the plugin's confined data directory (`drafts.json`, reloaded on startup) so unsubmitted drafts survive window/plugin reloads and app restarts. The file is plaintext; drafts are removed after submission or when cleared. If two windows edit drafts concurrently, the last write wins.
 - Loaded PR files, threads, and conversation data are cached per server and session directory while the plugin stays loaded, so switching side-panel tabs shows the previous data immediately; stale data refreshes in the background and Refresh always reloads.
 - The diff view is a custom `ui.*` rendering of GitHub's plain-text patch (no syntax highlighting). This preserves inline line-anchored review threads and the hover `+` draft flow, which the native `ui.diffView` does not expose for custom PR patches.
 - Only the PR associated with the current branch is detected (`gh pr view`); there is no PR picker for arbitrary PRs.

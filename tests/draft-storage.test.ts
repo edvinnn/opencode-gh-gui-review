@@ -48,20 +48,28 @@ describe("draft storage serialization", () => {
 describe("createDraftStorage", () => {
   function fakeApp(initialRaw: string | null) {
     let raw = initialRaw
+    let failWrites = false
     const writes: { path: string; content: string }[] = []
+    let reads = 0
     return {
       App: {
         async ReadDataFileAsync() {
+          reads++
           return raw
         },
         async WriteDataFileAsync(path: string, content: string) {
+          if (failWrites) throw new Error("disk full")
           writes.push({ path, content })
           raw = content
           return { bytes: content.length }
         },
       },
       writes,
+      reads: () => reads,
       raw: () => raw,
+      failWrites: (value: boolean) => {
+        failWrites = value
+      },
     }
   }
 
@@ -102,6 +110,45 @@ describe("createDraftStorage", () => {
     storage.dispose()
     await Promise.resolve()
     expect(app.writes).toHaveLength(0)
+  })
+
+  it("does not restore after dispose", async () => {
+    const stored = draftStorage.serializeDraftStorage({
+      key: [{ id: "one", path: "a.ts", line: 2, side: "LEFT", body: "saved", createdAt: 5 }],
+    })
+    const app = fakeApp(stored)
+    const loaded: any[] = []
+    const storage = draftStorage.createDraftStorage({
+      App: app.App,
+      snapshot: () => ({}),
+      onLoad: (entries: any) => loaded.push(entries),
+    })
+    storage.dispose()
+    await storage.load()
+    expect(app.reads()).toBe(1)
+    expect(loaded).toHaveLength(0)
+  })
+
+  it("retries a failed write on the next flush", async () => {
+    const app = fakeApp(null)
+    let body = "first"
+    const storage = draftStorage.createDraftStorage({
+      App: app.App,
+      snapshot: () => ({
+        key: [{ id: "one", path: "a.ts", line: 2, side: "RIGHT", body, createdAt: 5 }],
+      }),
+    })
+
+    app.failWrites(true)
+    storage.schedule()
+    await storage.flush()
+    expect(app.writes).toHaveLength(0)
+
+    app.failWrites(false)
+    body = "second"
+    await storage.flush()
+    expect(app.writes).toHaveLength(1)
+    expect(draftStorage.parseDraftStorage(app.raw()).key[0].body).toBe("second")
   })
 
   it("debounces writes and flushes pending changes on dispose", async () => {
