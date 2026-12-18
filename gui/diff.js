@@ -66,6 +66,17 @@ function lineForSide(row, side) {
 }
 
 /**
+ * The comment anchor a diff row exposes to the gutter `+` button: deletions comment on
+ * the old side, everything else on the new side.
+ */
+function anchorForRow(row) {
+    if (row.kind === "del" && row.oldLine != null) return { side: "LEFT", line: row.oldLine };
+    if (row.newLine != null) return { side: "RIGHT", line: row.newLine };
+    if (row.oldLine != null) return { side: "LEFT", line: row.oldLine };
+    return null;
+}
+
+/**
  * Resolves a drag selection over `rows[startIndex..endIndex]` to a comment range on one side.
  * Rows without a line on the chosen side (additions on the old side, deletions on the new side)
  * are skipped. Returns `{ startLine, line }` with `startLine` null for a single line.
@@ -86,4 +97,4 @@ function commentRangeForRows(rows, startIndex, endIndex, side) {
     return { startLine: min === max ? null : min, line: max };
 }
 
-module.exports = { parsePatch, lineForSide, commentRangeForRows };
+module.exports = { parsePatch, lineForSide, anchorForRow, commentRangeForRows };
