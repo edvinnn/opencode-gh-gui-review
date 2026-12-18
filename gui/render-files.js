@@ -2,14 +2,24 @@
 // comment counters, and the diff pane with its toolbar (resolved toggle, open in
 // Review, wrap lines) hosting the memoized diff renderer.
 
+/** @typedef {import("./types").Scope} Scope */
+/** @typedef {import("./types").PrSummary} PrSummary */
+/** @typedef {import("./types").PrFile} PrFile */
+/** @typedef {import("./types").ReviewThread} ReviewThread */
+/** @typedef {import("./types").ReviewEntry} ReviewEntry */
+/** @typedef {import("./types").CommentCounts} CommentCounts */
+
 const ui = require("@opencode/ui");
 const format = require("./format");
 const fileReview = require("./file-review");
 const { basename, dirname, fileStatusColor, renderErrorBlock } = require("./format-ui");
 
+/** @type {PrFile[]} */
 const EMPTY_FILES = [];
+/** @type {ReviewThread[]} */
 const EMPTY_THREADS = [];
 
+/** @param {Record<string, any>} options */
 function createFilesRenderer(options) {
     const state = options.state;
     const changed = options.changed;
@@ -20,6 +30,7 @@ function createFilesRenderer(options) {
     const renderDiffContent = options.renderDiffContent;
     const interaction = options.interaction;
 
+    /** @param {CommentCounts} counts @returns {UiNode[]} */
     function renderCommentCounters(counts) {
         const children = [];
         if (counts.published > 0) {
@@ -67,6 +78,7 @@ function createFilesRenderer(options) {
         return children;
     }
 
+    /** @param {View} view @param {PanelProps} props @param {Scope} scope @param {PrSummary} pr @param {ReviewEntry | undefined} review @returns {UiNode} */
     function renderFilesTab(view, props, scope, pr, review) {
         const files = review ? review.files : EMPTY_FILES;
         const threads = review ? review.threads : EMPTY_THREADS;

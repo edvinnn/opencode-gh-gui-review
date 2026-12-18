@@ -1,13 +1,19 @@
 // Checks and commits tabs: check runs with links to details, and the PR commit list.
 
+/** @typedef {import("./types").PrSummary} PrSummary */
+/** @typedef {import("./types").Commit} Commit */
+/** @typedef {import("./types").TimeFormatter} TimeFormatter */
+
 const ui = require("@opencode/ui");
 const format = require("./format");
 const { checkColor } = require("./format-ui");
 
+/** @param {{ times: TimeFormatter, System: { OpenExternal(url: string): void } }} options */
 function createChecksRenderer(options) {
     const times = options.times;
     const System = options.System;
 
+    /** @param {View} view @param {PrSummary} pr @returns {UiNode} */
     function renderChecksTab(view, pr) {
         const summary = format.summarizeChecks(pr.checks);
         if (pr.checks.length === 0) {
@@ -63,13 +69,18 @@ function createChecksRenderer(options) {
                 disabled: !clickable,
                 help: check.url || undefined,
                 hover: clickable ? "surface-hover" : undefined,
-                onPress: clickable ? view.Handler(() => System.OpenExternal(check.url)) : undefined,
+                onPress: clickable
+                    ? view.Handler(() => {
+                          if (check.url) System.OpenExternal(check.url);
+                      })
+                    : undefined,
             };
             children.push(ui.row(props, rowChildren));
         }
         return ui.col({ w: "full", grow: 1, minH: 0, scrollY: true, pad: 12, gap: 8 }, children);
     }
 
+    /** @param {View} view @param {PrSummary} pr @returns {UiNode} */
     function renderCommitsTab(view, pr) {
         if (pr.commits.length === 0) {
             return ui.col({ w: "full", grow: 1, center: true, pad: 24, gap: 8 }, [
@@ -97,7 +108,11 @@ function createChecksRenderer(options) {
                     disabled: !clickable,
                     help: commit.url || undefined,
                     hover: clickable ? "surface-hover" : undefined,
-                    onPress: clickable ? view.Handler(() => System.OpenExternal(commit.url)) : undefined,
+                    onPress: clickable
+                        ? view.Handler(() => {
+                              if (commit.url) System.OpenExternal(commit.url);
+                          })
+                        : undefined,
                 },
                 [
                     ui.text(format.shortSha(commit.oid), { size: 11, mono: true, color: "text-weak", tabular: true, w: 56 }),

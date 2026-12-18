@@ -1,13 +1,22 @@
 // Conversation tab: PR description, timeline of comments and review events, and the
 // new conversation comment box.
 
+/** @typedef {import("./types").Scope} Scope */
+/** @typedef {import("./types").PrSummary} PrSummary */
+/** @typedef {import("./types").IssueComment} IssueComment */
+/** @typedef {import("./types").PrReview} PrReview */
+/** @typedef {import("./types").ReviewEntry} ReviewEntry */
+
 const ui = require("@opencode/ui");
 const format = require("./format");
 const { badge, avatar, reviewIcon, reviewColor, reviewVerb, renderErrorBlock } = require("./format-ui");
 
+/** @type {IssueComment[]} */
 const EMPTY_COMMENTS = [];
+/** @type {PrReview[]} */
 const EMPTY_REVIEWS = [];
 
+/** @param {Record<string, any>} options */
 function createConversationRenderer(options) {
     const uiState = options.uiState;
     const editors = options.editors;
@@ -16,6 +25,7 @@ function createConversationRenderer(options) {
     const System = options.System;
     const refresh = options.refresh;
 
+    /** @param {View} view @param {Scope} scope @param {PrSummary} pr @param {ReviewEntry | undefined} review @returns {UiNode} */
     function renderConversationTab(view, scope, pr, review) {
         const comments = review ? review.comments : EMPTY_COMMENTS;
         const reviews = review ? review.reviews : EMPTY_REVIEWS;
@@ -73,6 +83,7 @@ function createConversationRenderer(options) {
                 ),
             );
 
+            /** @type {Array<{ kind: "comment"; id: string; time: string; comment: IssueComment } | { kind: "review"; id: string; time: string; review: PrReview }>} */
             const events = [];
             for (const comment of comments) {
                 events.push({ kind: "comment", id: `comment:${comment.id}`, time: comment.createdAt, comment });

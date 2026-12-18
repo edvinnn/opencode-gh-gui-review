@@ -88,7 +88,7 @@ There is no Vite/SolidJS build anymore: the GUI is plain CommonJS `.js` under `g
 ```sh
 npm install
 npm test           # unit tests (diff parser, line selection state machine, GitHub service, prompts, state)
-npm run typecheck  # server TypeScript + GUI JS checked against the 2.6 contract
+npm run typecheck  # server TS + strict-checked GUI JS against the 2.6 contract
 ```
 
 Run the GUI locally without installing/approving it permanently:
@@ -150,7 +150,8 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 - `gui/interaction.js` — line selection state for inline comments: the hover-`+` click-drag state machine (the only drag source) and the pending selection.
 - `gui/ui-state.js` — ephemeral per-scope UI state (sidebar toggles, thread expansion/busy flags, conversation busy).
 - `gui/render-*.js` — `ui.*` renderers: `render-panel` (panel root, empty state, tabs), `render-header`, `render-files` (file list + diff pane), `render-diff` (hunk rows, `+` anchors, attached cards), `render-conversation`, `render-checks-commits`, `render-dialog`.
-- `gui/format-ui.js` — shared UI building blocks: pills, avatars, status colors/icons/verbs, time labels, error card.
+- `gui/format-ui.js` — shared UI building blocks: badges, avatars, status colors/icons/verbs, time labels, error card.
+- `gui/types.d.ts` — shared JSDoc typedefs used by the strict-checked GUI JavaScript modules.
 - `gui/state.js` — cached PR summary/review data, pending inline draft comments, and async loading state.
 - `gui/draft-storage.js` — debounced, confined persistence (`App.*Data*Async`) for unsubmitted review drafts.
 - `gui/diff.js` — unified patch parser plus row helpers used by the custom diff renderer.

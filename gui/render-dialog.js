@@ -1,9 +1,22 @@
 // Review dialog: action select, summary editor and the list of pending inline comment
 // drafts submitted together as one GitHub review.
 
+/** @typedef {import("./types").ReviewDialogState} ReviewDialogState */
+/** @typedef {import("./types").Draft} Draft */
+
 const ui = require("@opencode/ui");
 const format = require("./format");
 
+/**
+ * @param {{
+ *   state: { draftsFor(key: string): Draft[] },
+ *   editors: { summaryEditor: Editor },
+ *   actions: { removeDraft(key: string, id: string): void, submitReview(): Promise<void> },
+ *   Dialog: { Close(): void },
+ *   notify: () => void,
+ *   reviewDialog: ReviewDialogState,
+ * }} options
+ */
 function createDialogRenderer(options) {
     const state = options.state;
     const editors = options.editors;
@@ -12,6 +25,7 @@ function createDialogRenderer(options) {
     const notify = options.notify;
     const reviewDialog = options.reviewDialog;
 
+    /** @param {View} view @returns {UiNode | null} */
     function renderReviewDialog(view) {
         const pr = reviewDialog.pr;
         const scope = reviewDialog.scope;

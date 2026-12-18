@@ -1,14 +1,28 @@
 // PR panel composition: the empty/loading state, the header + tabs + active tab body,
 // and the memoized panel root (one ensureReview per session/scope on first render).
 
+/** @typedef {import("./types").Scope} Scope */
+/** @typedef {import("./types").PrSummary} PrSummary */
+/** @typedef {import("./types").PrFile} PrFile */
+/** @typedef {import("./types").IssueComment} IssueComment */
+/** @typedef {import("./types").PrReview} PrReview */
+/** @typedef {import("./types").ReviewThread} ReviewThread */
+/** @typedef {import("./types").ReviewEntry} ReviewEntry */
+/** @typedef {import("./types").SummaryEntry} SummaryEntry */
+
 const ui = require("@opencode/ui");
 const prompts = require("./prompts");
 
+/** @type {PrFile[]} */
 const EMPTY_FILES = [];
+/** @type {IssueComment[]} */
 const EMPTY_COMMENTS = [];
+/** @type {PrReview[]} */
 const EMPTY_REVIEWS = [];
+/** @type {ReviewThread[]} */
 const EMPTY_THREADS = [];
 
+/** @param {Record<string, any>} options */
 function createPanelRenderer(options) {
     const Sessions = options.Sessions;
     const scopeFor = options.scopeFor;
@@ -28,6 +42,7 @@ function createPanelRenderer(options) {
 
     const ensuredPanels = new Set();
 
+    /** @param {View} view @param {PanelProps} props @returns {UiNode} */
     function renderEmptyState(view, props) {
         const scope = scopeFor(props.sessionId, props.directory);
         const entry = state.summaryFor(scope);
@@ -92,6 +107,7 @@ function createPanelRenderer(options) {
         return ui.col({ w: "full", h: "full", center: true, pad: 24, gap: 8, fill: "bg-base" }, children);
     }
 
+    /** @param {View} view @param {Scope} scope @param {PrSummary} pr @param {ReviewEntry | undefined} review @param {string} activeTab @returns {UiNode} */
     function renderTabs(view, scope, pr, review, activeTab) {
         const files = review ? review.files : EMPTY_FILES;
         const comments = review ? review.comments : EMPTY_COMMENTS;
@@ -130,6 +146,7 @@ function createPanelRenderer(options) {
         ]);
     }
 
+    /** @param {View} view @param {PanelProps} props @returns {UiNode | null} */
     function renderPanel(view, props) {
         const session = Sessions.Get(props.sessionId);
         const scope = scopeFor(props.sessionId, props.directory);
@@ -147,14 +164,16 @@ function createPanelRenderer(options) {
         const version = `panel:${changed.Version()}:${props.sessionId}:${scope.serverId}:${scope.directory}:${editors.fileFilter.Version()}:${editors.commentEditor.Version()}${editors.dynamicEditorVersions()}:${changesLive.Generation()}:${localeId}:${themeId}:${props.placement}:${Math.round(props.width)}:${Math.round(props.height)}:${fileReviewStore.Version()}`;
 
         return view.Memo("gh-review-panel", version, () => {
-            const entry = state.summaryFor(scope);
-            const review = state.reviewFor(scope);
+            const entry = /** @type {SummaryEntry | undefined} */ (state.summaryFor(scope));
+            const review = /** @type {ReviewEntry | undefined} */ (state.reviewFor(scope));
             const pr = entry ? entry.pr : null;
             if (!pr) return renderEmptyState(view, props);
 
             const prDraftKey = state.draftKey(scope, pr.number);
             const draftCount = state.draftsFor(prDraftKey).length;
-            const unresolvedCount = (review ? review.threads : EMPTY_THREADS).filter((thread) => !thread.isResolved).length;
+            const unresolvedCount = (review ? review.threads : EMPTY_THREADS).filter(
+                (/** @type {ReviewThread} */ thread) => !thread.isResolved,
+            ).length;
             const header = renderHeader(view, scope, pr, entry, review, {
                 draftCount,
                 onOpenReview: () => actions.openReviewDialog(scope, pr),

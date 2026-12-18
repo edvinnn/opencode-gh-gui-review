@@ -1,6 +1,9 @@
 // Shared UI building blocks for the render modules: badges, avatars, path helpers,
 // status colors/icons/verbs, relative/absolute time labels and the error card.
 
+/** @typedef {import("./types").PrSummary} PrSummary */
+/** @typedef {import("./types").PrError} PrError */
+
 const ui = require("@opencode/ui");
 const format = require("./format");
 
@@ -15,6 +18,12 @@ const AVATAR_COLORS = /** @type {Color[]} */ ([
     "avatar-yellow",
 ]);
 
+/**
+ * @param {string} text
+ * @param {UiBadgeProps["variant"]} [tone]
+ * @param {IconName} [icon]
+ * @returns {UiNode}
+ */
 function badge(text, tone, icon) {
     /** @type {UiBadgeProps} */
     const props = { text };
@@ -23,6 +32,7 @@ function badge(text, tone, icon) {
     return ui.badge(props);
 }
 
+/** @param {unknown} name @param {number} size @returns {UiNode} */
 function avatar(name, size) {
     const value = String(name || "ghost");
     let hash = 0;
@@ -33,16 +43,19 @@ function avatar(name, size) {
     ]);
 }
 
+/** @param {string} path @returns {string} */
 function basename(path) {
     const index = path.lastIndexOf("/");
     return index === -1 ? path : path.slice(index + 1);
 }
 
+/** @param {string} path @returns {string} */
 function dirname(path) {
     const index = path.lastIndexOf("/");
     return index === -1 ? "" : path.slice(0, index);
 }
 
+/** @param {string | null | undefined} value @returns {SemanticToken} */
 function checkColor(value) {
     switch (value) {
         case "success":
@@ -56,6 +69,7 @@ function checkColor(value) {
     }
 }
 
+/** @param {string | null | undefined} value @returns {"success" | "danger" | "warning" | undefined} */
 function checkTone(value) {
     switch (value) {
         case "success":
@@ -69,6 +83,7 @@ function checkTone(value) {
     }
 }
 
+/** @param {string | null | undefined} status @returns {SemanticToken} */
 function fileStatusColor(status) {
     switch (status) {
         case "added":
@@ -83,6 +98,7 @@ function fileStatusColor(status) {
     }
 }
 
+/** @param {string | null | undefined} stateValue @returns {SemanticToken} */
 function reviewColor(stateValue) {
     switch (stateValue) {
         case "APPROVED":
@@ -94,6 +110,7 @@ function reviewColor(stateValue) {
     }
 }
 
+/** @param {string | null | undefined} stateValue @returns {IconName} */
 function reviewIcon(stateValue) {
     switch (stateValue) {
         case "APPROVED":
@@ -107,6 +124,7 @@ function reviewIcon(stateValue) {
     }
 }
 
+/** @param {string | null | undefined} stateValue @returns {string} */
 function reviewVerb(stateValue) {
     switch (stateValue) {
         case "APPROVED":
@@ -122,6 +140,7 @@ function reviewVerb(stateValue) {
     }
 }
 
+/** @param {string | null | undefined} stateValue @returns {SemanticToken} */
 function reviewerColor(stateValue) {
     switch (stateValue) {
         case "approved":
@@ -135,6 +154,7 @@ function reviewerColor(stateValue) {
     }
 }
 
+/** @param {string | null | undefined} stateValue @returns {IconName} */
 function reviewerIcon(stateValue) {
     switch (stateValue) {
         case "approved":
@@ -148,6 +168,7 @@ function reviewerIcon(stateValue) {
     }
 }
 
+/** @param {PrSummary} pr @returns {"success" | "accent" | "danger" | undefined} */
 function prStateTone(pr) {
     if (pr.isDraft) return undefined;
     if (pr.state === "open") return "success";
@@ -158,11 +179,16 @@ function prStateTone(pr) {
 /**
  * Time labels read the host clock and locale services, so the render modules share
  * one formatter instead of each reaching for the services themselves.
+ * @param {{
+ *   System: { Now(): number },
+ *   I18n: { RelativeTime(amount: number, unit: TimeUnit): string, Date(ms: number, style: "dateTime"): string }
+ * }} options
  */
 function createTimeFormatter(options) {
     const System = options.System;
     const I18n = options.I18n;
 
+    /** @param {string | null | undefined} value @returns {string} */
     function relativeTime(value) {
         if (!value) return "";
         const ms = Date.parse(value);
@@ -193,6 +219,7 @@ function createTimeFormatter(options) {
         return I18n.RelativeTime(future ? amount : -amount, unit);
     }
 
+    /** @param {string | null | undefined} value @returns {string} */
     function absoluteTime(value) {
         if (!value) return "";
         const ms = Date.parse(value);
@@ -203,6 +230,7 @@ function createTimeFormatter(options) {
     return { relativeTime, absoluteTime };
 }
 
+/** @param {View} view @param {PrError} error @param {() => void} onRetry @returns {UiNode} */
 function renderErrorBlock(view, error, onRetry) {
     const children = [
         ui.row({ w: "full", gap: 6, align: "center" }, [
