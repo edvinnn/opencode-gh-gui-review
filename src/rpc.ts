@@ -93,7 +93,9 @@ export const ReviewNoteSchema = ReviewCommentSchema.extend({
   path: z.string(),
   line: z.number().int().nullable(),
   originalLine: z.number().int().nullable(),
+  startLine: z.number().int().nullable(),
   side: z.enum(["LEFT", "RIGHT"]).nullable(),
+  diffHunk: z.string().nullable(),
 })
 export type ReviewNote = z.infer<typeof ReviewNoteSchema>
 
@@ -106,6 +108,7 @@ export const ReviewThreadSchema = z.object({
   originalLine: z.number().int().nullable(),
   side: z.enum(["LEFT", "RIGHT"]).nullable(),
   startLine: z.number().int().nullable(),
+  diffHunk: z.string().nullable(),
   comments: z.array(ReviewCommentSchema),
 })
 export type ReviewThread = z.infer<typeof ReviewThreadSchema>

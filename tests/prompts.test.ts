@@ -52,6 +52,7 @@ const thread: ReviewThread = {
   originalLine: 12,
   side: "RIGHT",
   startLine: null,
+  diffHunk: null,
   comments: [
     {
       id: 1,

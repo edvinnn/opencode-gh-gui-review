@@ -408,7 +408,7 @@ function normalizeComment(raw: RawThreadComment): ReviewComment {
   }
 }
 
-function normalizeThread(raw: RawThread, comments: ReviewComment[]): ReviewThread {
+function normalizeThread(raw: RawThread, comments: ReviewComment[], diffHunk: string | null): ReviewThread {
   const sideRaw = str(raw.diffSide).toUpperCase()
   return {
     id: str(raw.id),
@@ -419,6 +419,7 @@ function normalizeThread(raw: RawThread, comments: ReviewComment[]): ReviewThrea
     originalLine: nullableNum(raw.originalLine),
     side: sideRaw === "LEFT" || sideRaw === "RIGHT" ? sideRaw : null,
     startLine: nullableNum(raw.startLine),
+    diffHunk,
     comments,
   }
 }
@@ -453,7 +454,9 @@ function normalizeReviewNote(raw: unknown): { reviewId: number | null; note: Rev
       path: str(record.path),
       line: nullableNum(record.line),
       originalLine: nullableNum(record.original_line),
+      startLine: nullableNum(record.start_line),
       side: sideRaw === "LEFT" || sideRaw === "RIGHT" ? sideRaw : null,
+      diffHunk: nullableStr(record.diff_hunk),
     },
   }
 }
@@ -628,20 +631,41 @@ export function createGitHubService(runner: GhRunner = nodeGhRunner) {
     async threads(directory: string, number: number, signal?: AbortSignal): Promise<ThreadsResult> {
       try {
         const repo = await resolveRepo(directory, signal)
-        const rawThreads: RawThread[] = []
-        let cursor: string | null | undefined = undefined
-        for (let page = 0; page < 50; page++) {
-          const data: ThreadsResponse = await graphql<ThreadsResponse>(
-            directory,
-            repo.host,
-            THREADS_QUERY,
-            { owner: repo.owner, repo: repo.name, number, cursor },
-            signal,
-          )
-          const threads = data.repository?.pullRequest?.reviewThreads
-          rawThreads.push(...(threads?.nodes ?? []))
-          if (!threads?.pageInfo?.hasNextPage || !threads.pageInfo.endCursor) break
-          cursor = threads.pageInfo.endCursor
+        const commentsPromise = apiGet<unknown>(
+          directory,
+          repo.host,
+          `repos/${repo.owner}/${repo.name}/pulls/${number}/comments?per_page=100`,
+          true,
+          signal,
+        )
+        const threadsPromise = (async () => {
+          const rawThreads: RawThread[] = []
+          let cursor: string | null | undefined = undefined
+          for (let page = 0; page < 50; page++) {
+            const data: ThreadsResponse = await graphql<ThreadsResponse>(
+              directory,
+              repo.host,
+              THREADS_QUERY,
+              { owner: repo.owner, repo: repo.name, number, cursor },
+              signal,
+            )
+            const threads = data.repository?.pullRequest?.reviewThreads
+            rawThreads.push(...(threads?.nodes ?? []))
+            if (!threads?.pageInfo?.hasNextPage || !threads.pageInfo.endCursor) break
+            cursor = threads.pageInfo.endCursor
+          }
+          return rawThreads
+        })()
+        const [reviewCommentsRaw, rawThreads] = await Promise.all([commentsPromise, threadsPromise])
+
+        // GraphQL review threads do not expose diffHunk; REST review comments do, and comment
+        // database ids match between the two APIs.
+        const diffHunks = new Map<number, string>()
+        for (const raw of flattenPages<unknown>(reviewCommentsRaw)) {
+          const record = asRecord(raw)
+          const id = nullableNum(record.id)
+          const diffHunk = nullableStr(record.diff_hunk)
+          if (id != null && diffHunk) diffHunks.set(id, diffHunk)
         }
 
         const result: ReviewThread[] = []
@@ -663,7 +687,16 @@ export function createGitHubService(runner: GhRunner = nodeGhRunner) {
             commentsPage = data.node?.comments?.pageInfo
             commentCursor = commentsPage?.endCursor ?? null
           }
-          result.push(normalizeThread(raw, comments.map(normalizeComment)))
+          const normalizedComments = comments.map(normalizeComment)
+          let diffHunk: string | null = null
+          for (const comment of normalizedComments) {
+            const value = diffHunks.get(comment.id)
+            if (value) {
+              diffHunk = value
+              break
+            }
+          }
+          result.push(normalizeThread(raw, normalizedComments, diffHunk))
         }
         return { ok: true, threads: result }
       } catch (error) {
