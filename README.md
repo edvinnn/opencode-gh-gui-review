@@ -87,7 +87,7 @@ There is no Vite/SolidJS build anymore: the GUI is plain CommonJS `.js` under `g
 
 ```sh
 npm install
-npm test           # unit tests (diff parser, GitHub service, prompts, state)
+npm test           # unit tests (diff parser, line selection state machine, GitHub service, prompts, state)
 npm run typecheck  # server TypeScript + GUI JS checked against the 2.6 contract
 ```
 
@@ -143,9 +143,15 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 - `src/server/gh.ts` — runs the `gh` binary with timeouts/abort support and classifies failures (`gh-missing`, `unauthenticated`, `not-git`, `no-pr`, etc.).
 - `src/server/github.ts` — GitHub service: `gh pr view`, REST (`gh api`) for files/comments/reviews, GraphQL for review threads, and mutations (create review, reply, resolve/unresolve, conversation comment). The runner is injectable for tests.
 - `gui/plugin.toml` — Psychoscript GUI manifest (`id = "gh-review"`, contract `1.21`, `capabilities = ["server-write"]`).
-- `gui/init.js` — GUI window half (`plugin.defineWindow`): panel, command, side-panel menu row, composer pill, review dialog, interaction state, and `ui.*` rendering.
+- `gui/init.js` — GUI window half (`plugin.defineWindow`) and composition root: host services, RPC bridge, shared wiring, and the plugin contributions (panel, command, side-panel menu row, composer pill, review dialog).
+- `gui/actions.js` — RPC-backed actions and mutations: refresh/prune of stale entries, inline drafts, replies, resolve toggles, conversation comments, the review dialog flow, per-file statuses.
+- `gui/editors.js` — host-owned editor slots: fixed filter/comment/summary fields plus dynamic reply/draft/inline maps.
+- `gui/interaction.js` — line selection state for inline comments: the hover-`+` click-drag state machine (the only drag source) and the pending selection.
+- `gui/ui-state.js` — ephemeral per-scope UI state (sidebar toggles, thread expansion/busy flags, conversation busy).
+- `gui/render-*.js` — `ui.*` renderers: `render-panel` (panel root, empty state, tabs), `render-header`, `render-files` (file list + diff pane), `render-diff` (hunk rows, `+` anchors, attached cards), `render-conversation`, `render-checks-commits`, `render-dialog`.
+- `gui/format-ui.js` — shared UI building blocks: pills, avatars, status colors/icons/verbs, time labels, error card.
 - `gui/state.js` — cached PR summary/review data, pending inline draft comments, and async loading state.
-- `gui/diff.js` — unified patch parser used by the custom diff renderer.
+- `gui/diff.js` — unified patch parser plus row helpers used by the custom diff renderer.
 - `gui/file-review.js` — per-file review statuses, persistence-map helpers, and inline comment counters.
 - `gui/format.js`, `gui/prompts.js` — formatting and agent prompt builders.
-- `tests/` — unit tests, including the GUI's pure helpers loaded as CommonJS.
+- `tests/` — unit tests, including the GUI's pure helpers and the line-selection state machine loaded as CommonJS.

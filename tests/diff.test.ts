@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
 import { loadCjs } from "./load-cjs"
 
-const { parsePatch, lineForSide, commentRangeForRows } = loadCjs<{
+const { parsePatch, lineForSide, anchorForRow, commentRangeForRows } = loadCjs<{
   parsePatch: (patch: string | null | undefined) => any[]
   lineForSide: (row: any, side: "LEFT" | "RIGHT") => number | null
+  anchorForRow: (row: any) => { side: "LEFT" | "RIGHT"; line: number } | null
   commentRangeForRows: (rows: any[], startIndex: number, endIndex: number, side: "LEFT" | "RIGHT") => any
 }>("gui/diff.js")
 
@@ -104,5 +105,18 @@ describe("comment ranges", () => {
   it("returns null when no row has a line on the side", () => {
     expect(commentRangeForRows([], 0, 0, "RIGHT")).toBeNull()
     expect(commentRangeForRows([rows[2]], 0, 0, "LEFT")).toBeNull()
+  })
+})
+
+describe("comment anchors", () => {
+  it("anchors deletions on the old side and everything else on the new side", () => {
+    expect(anchorForRow({ kind: "del", oldLine: 11, newLine: null })).toEqual({ side: "LEFT", line: 11 })
+    expect(anchorForRow({ kind: "add", oldLine: null, newLine: 11 })).toEqual({ side: "RIGHT", line: 11 })
+    expect(anchorForRow({ kind: "context", oldLine: 10, newLine: 10 })).toEqual({ side: "RIGHT", line: 10 })
+  })
+
+  it("falls back to the old side and returns null for rows without line numbers", () => {
+    expect(anchorForRow({ kind: "context", oldLine: 7, newLine: null })).toEqual({ side: "LEFT", line: 7 })
+    expect(anchorForRow({ kind: "context", oldLine: null, newLine: null })).toBeNull()
   })
 })
