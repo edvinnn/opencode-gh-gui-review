@@ -59,4 +59,31 @@ function parsePatch(patch) {
     return hunks;
 }
 
-module.exports = { parsePatch };
+function lineForSide(row, side) {
+    if (!row) return null;
+    const line = side === "LEFT" ? row.oldLine : row.newLine;
+    return line == null ? null : line;
+}
+
+/**
+ * Resolves a drag selection over `rows[startIndex..endIndex]` to a comment range on one side.
+ * Rows without a line on the chosen side (additions on the old side, deletions on the new side)
+ * are skipped. Returns `{ startLine, line }` with `startLine` null for a single line.
+ */
+function commentRangeForRows(rows, startIndex, endIndex, side) {
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    const first = Math.max(0, Math.min(rows.length - 1, Math.min(startIndex, endIndex)));
+    const last = Math.max(0, Math.min(rows.length - 1, Math.max(startIndex, endIndex)));
+    let min = null;
+    let max = null;
+    for (let index = first; index <= last; index++) {
+        const line = lineForSide(rows[index], side);
+        if (line == null) continue;
+        if (min == null || line < min) min = line;
+        if (max == null || line > max) max = line;
+    }
+    if (min == null || max == null) return null;
+    return { startLine: min === max ? null : min, line: max };
+}
+
+module.exports = { parsePatch, lineForSide, commentRangeForRows };

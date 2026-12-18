@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { loadCjs } from "./load-cjs"
 
-const { parsePatch } = loadCjs<{ parsePatch: (patch: string | null | undefined) => any[] }>("gui/diff.js")
+const { parsePatch, lineForSide, commentRangeForRows } = loadCjs<{
+  parsePatch: (patch: string | null | undefined) => any[]
+  lineForSide: (row: any, side: "LEFT" | "RIGHT") => number | null
+  commentRangeForRows: (rows: any[], startIndex: number, endIndex: number, side: "LEFT" | "RIGHT") => any
+}>("gui/diff.js")
 
 describe("parsePatch", () => {
   it("returns no hunks for empty or missing patches", () => {
@@ -73,5 +77,32 @@ describe("parsePatch", () => {
     const hunks = parsePatch("@@ -1 +1 @@\n-a\n+b")
     expect(hunks).toHaveLength(1)
     expect(hunks[0]).toMatchObject({ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1 })
+  })
+})
+
+describe("comment ranges", () => {
+  const rows = [
+    { kind: "context", oldLine: 10, newLine: 10 },
+    { kind: "del", oldLine: 11, newLine: null },
+    { kind: "add", oldLine: null, newLine: 11 },
+    { kind: "context", oldLine: 12, newLine: 12 },
+  ]
+
+  it("resolves rows on the selected side", () => {
+    expect(lineForSide(rows[1], "LEFT")).toBe(11)
+    expect(lineForSide(rows[1], "RIGHT")).toBeNull()
+    expect(lineForSide(null, "RIGHT")).toBeNull()
+  })
+
+  it("builds same-side ranges in either drag direction", () => {
+    expect(commentRangeForRows(rows, 0, 2, "RIGHT")).toEqual({ startLine: 10, line: 11 })
+    expect(commentRangeForRows(rows, 3, 0, "RIGHT")).toEqual({ startLine: 10, line: 12 })
+    expect(commentRangeForRows(rows, 0, 3, "LEFT")).toEqual({ startLine: 10, line: 12 })
+    expect(commentRangeForRows(rows, 1, 2, "LEFT")).toEqual({ startLine: null, line: 11 })
+  })
+
+  it("returns null when no row has a line on the side", () => {
+    expect(commentRangeForRows([], 0, 0, "RIGHT")).toBeNull()
+    expect(commentRangeForRows([rows[2]], 0, 0, "LEFT")).toBeNull()
   })
 })

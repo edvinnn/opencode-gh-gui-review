@@ -5,7 +5,7 @@ const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
 const format = require("./format");
 const prompts = require("./prompts");
-const { parsePatch } = require("./diff");
+const { parsePatch, lineForSide, commentRangeForRows } = require("./diff");
 const { createState } = require("./state");
 const fileReview = require("./file-review");
 
@@ -93,6 +93,9 @@ module.exports = plugin.defineWindow((ctx) => {
     const draftEditors = new Map();
     const inlineEditors = new Map();
     let inlineEditor = null;
+    let lineSelection = null;
+    let lineDrag = null;
+    let suppressPlusClick = false;
     let pendingReviewFocus = null;
 
     const fileUiByScope = new Map();
@@ -451,6 +454,10 @@ module.exports = plugin.defineWindow((ctx) => {
                 inlineEditor = null;
             }
         }
+        if (lineSelection && lineSelection.scopeKey === scopeKey && !paths.has(lineSelection.filePath)) {
+            lineSelection = null;
+            lineDrag = null;
+        }
     }
 
     function refresh(scope) {
@@ -460,15 +467,32 @@ module.exports = plugin.defineWindow((ctx) => {
             .catch(() => {});
     }
 
-    function openInlineEditor(scope, filePath, side, line) {
-        const key = `${state.scopeKey(scope)}\u0000${filePath}\u0000${side}\u0000${line}`;
+    function openInlineEditor(scope, filePath, side, line, startLine, startSide) {
+        const rangeStart =
+            startLine != null && line != null && startLine !== line ? Math.min(startLine, line) : null;
+        const rangeEnd = rangeStart != null ? Math.max(startLine, line) : line;
+        const normalizedSide = side === "LEFT" ? "LEFT" : "RIGHT";
+        const normalizedStartSide =
+            rangeStart != null ? (startSide === "LEFT" || startSide === "RIGHT" ? startSide : normalizedSide) : null;
+        const key = `${state.scopeKey(scope)}\u0000${filePath}\u0000${normalizedSide}\u0000${rangeEnd}\u0000${rangeStart == null ? "" : rangeStart}`;
         let editor = inlineEditors.get(key);
         if (!editor) {
             editor = ctx.CreateEditor("");
             inlineEditors.set(key, editor);
         }
         editor.SetText("");
-        inlineEditor = { key, scope, filePath, side, line, editor };
+        lineSelection = null;
+        lineDrag = null;
+        inlineEditor = {
+            key,
+            scope,
+            filePath,
+            side: normalizedSide,
+            line: rangeEnd,
+            startLine: rangeStart,
+            startSide: normalizedStartSide,
+            editor,
+        };
         notify();
         task.defer(() => {
             if (inlineEditor && inlineEditor.editor === editor) editor.Focus();
@@ -494,6 +518,9 @@ module.exports = plugin.defineWindow((ctx) => {
             path: current.filePath,
             line: current.line,
             side: current.side,
+            ...(current.startLine != null
+                ? { startLine: current.startLine, startSide: current.startSide || current.side }
+                : {}),
             body,
             createdAt: System.Now(),
         };
@@ -653,6 +680,9 @@ module.exports = plugin.defineWindow((ctx) => {
                     line: draft.line,
                     side: draft.side,
                     body: draft.body,
+                    ...(draft.startLine != null
+                        ? { startLine: draft.startLine, startSide: draft.startSide || draft.side }
+                        : {}),
                 })),
             });
             if (!result || result.ok !== true) {
@@ -698,6 +728,8 @@ module.exports = plugin.defineWindow((ctx) => {
 
     function selectFile(scope, path) {
         inlineEditor = null;
+        lineSelection = null;
+        lineDrag = null;
         state.setSelectedReviewPath(scope, path);
         const uiState = fileUi(scope);
         if (uiState.mobileList) {
@@ -1402,7 +1434,7 @@ module.exports = plugin.defineWindow((ctx) => {
             [
                 ui.row({ w: "full", gap: 6, align: "center", wrap: true }, [
                     ui.text("Pending review comment", { size: 11, weight: "medium", color: "status-warning" }),
-                    ui.text(`${draft.path}:${draft.line} · ${draft.side === "LEFT" ? "old" : "new"} side`, {
+                    ui.text(format.formatCommentLocation(draft.path, draft.startLine, draft.line, draft.side), {
                         size: 11,
                         color: "text-weak",
                         truncate: true,
@@ -1446,18 +1478,29 @@ module.exports = plugin.defineWindow((ctx) => {
             [
                 ui.row({ w: "full", gap: 6, align: "center", wrap: true }, [
                     ui.text("New review comment", { size: 11, weight: "medium", color: "text-weak" }),
-                    ui.text(`${current.filePath}:${current.line} · ${current.side === "LEFT" ? "old" : "new"} side`, {
-                        size: 11,
-                        color: "text-weak",
-                        truncate: true,
-                        shrink: true,
-                    }),
+                    ui.text(
+                        format.formatCommentLocation(
+                            current.filePath,
+                            current.startLine,
+                            current.line,
+                            current.startSide || current.side,
+                        ),
+                        {
+                            size: 11,
+                            color: "text-weak",
+                            truncate: true,
+                            shrink: true,
+                        },
+                    ),
                 ]),
                 ui.field({
                     key: `inline-field-${current.key}`,
                     editor,
                     multiline: true,
-                    placeholder: "Leave a comment on this line…",
+                    placeholder:
+                        current.startLine != null
+                            ? `Leave a comment on lines ${format.formatLineRange(current.startLine, current.line)}…`
+                            : "Leave a comment on this line…",
                     onSubmit: view.Handler(() => submitInlineEditor(scope, pr)),
                 }),
                 ui.row({ w: "full", gap: 6, align: "center", wrap: true }, [
@@ -1479,6 +1522,156 @@ module.exports = plugin.defineWindow((ctx) => {
         );
     }
 
+    const DIFF_ROW_HEIGHT = 18;
+
+    function selectionForFile(scope, filePath) {
+        if (!lineSelection) return null;
+        if (lineSelection.scopeKey !== state.scopeKey(scope)) return null;
+        if (lineSelection.filePath !== filePath) return null;
+        return lineSelection;
+    }
+
+    function buildLineSelection(drag, targetIndex) {
+        const clamped = Math.max(drag.hunkStart, Math.min(drag.hunkEnd, targetIndex));
+        const range = commentRangeForRows(drag.rows, drag.anchorIndex, clamped, drag.side);
+        if (!range) return null;
+        return {
+            scopeKey: drag.scopeKey,
+            filePath: drag.filePath,
+            side: drag.side,
+            startLine: range.startLine,
+            line: range.line,
+            anchorIndex: drag.anchorIndex,
+            targetIndex: clamped,
+            dragging: true,
+        };
+    }
+
+    function beginLineDrag(scope, file, side, index, rows, hunkStart, hunkEnd) {
+        const drag = {
+            scopeKey: state.scopeKey(scope),
+            filePath: file.path,
+            side,
+            anchorIndex: index,
+            targetIndex: index,
+            rows,
+            hunkStart,
+            hunkEnd,
+            usedHover: false,
+            moved: false,
+        };
+        lineDrag = drag;
+        lineSelection = buildLineSelection(drag, index);
+        // Deliberately quiet on pointer down so the host keeps the drag target stable.
+    }
+
+    function updateLineDragTarget(drag, targetIndex, fromHover) {
+        if (!drag || lineDrag !== drag) return;
+        if (fromHover) drag.usedHover = true;
+        const clamped = Math.max(drag.hunkStart, Math.min(drag.hunkEnd, targetIndex));
+        const moved = clamped !== drag.anchorIndex;
+        if (clamped === drag.targetIndex && moved === drag.moved) return;
+        drag.targetIndex = clamped;
+        drag.moved = moved;
+        const next = buildLineSelection(drag, clamped);
+        if (!next) return;
+        lineSelection = next;
+        notify();
+    }
+
+    function handleLineDrag(scope, file, side, index, rows, hunkStart, hunkEnd, event) {
+        const scopeKey = state.scopeKey(scope);
+        if (event.phase === "down") {
+            beginLineDrag(scope, file, side, index, rows, hunkStart, hunkEnd);
+            return;
+        }
+        const drag = lineDrag;
+        if (!drag || drag.scopeKey !== scopeKey || drag.filePath !== file.path || drag.side !== side) return;
+        if (event.phase === "move") {
+            if (drag.usedHover) return;
+            const deltaRows = Math.round((typeof event.dy === "number" ? event.dy : 0) / DIFF_ROW_HEIGHT);
+            updateLineDragTarget(drag, drag.anchorIndex + deltaRows, false);
+            return;
+        }
+        if (event.phase !== "up") return;
+        lineDrag = null;
+        if (event.cancelled || !drag.moved) {
+            lineSelection = null;
+        } else {
+            const next = buildLineSelection(drag, drag.targetIndex);
+            lineSelection = next ? { ...next, dragging: false } : null;
+            suppressPlusClick = true;
+            task.defer(() => {
+                suppressPlusClick = false;
+            });
+        }
+        notify();
+    }
+
+    function handleRowHover(scope, filePath, index) {
+        const drag = lineDrag;
+        if (!drag) return;
+        if (drag.scopeKey !== state.scopeKey(scope) || drag.filePath !== filePath) return;
+        updateLineDragTarget(drag, index, true);
+    }
+
+    function renderLineSelectionAction(view, scope, selection) {
+        const range = format.formatLineRange(selection.startLine, selection.line);
+        const sideLabel = selection.side === "LEFT" ? "old" : "new";
+        const label = selection.startLine != null ? `Lines ${range}` : `Line ${range}`;
+        return ui.col(
+            {
+                key: "ghr-line-selection-action",
+                w: "full",
+                fill: "status-info-bg",
+                border: "status-info",
+                borderWidth: 1,
+                radius: 6,
+                pad: 6,
+                gap: 6,
+            },
+            [
+                ui.row({ w: "full", gap: 6, align: "center", wrap: true }, [
+                    ui.icon("comment", { size: 14, color: "status-info" }),
+                    ui.text(`${label} · ${sideLabel} side`, {
+                        size: 12,
+                        color: "text-strong",
+                        truncate: true,
+                        shrink: true,
+                    }),
+                    ui.spacer(),
+                    ui.button({
+                        key: "ghr-line-selection-add",
+                        text: "Add review comment",
+                        icon: "plus",
+                        size: "small",
+                        variant: "contrast",
+                        onPress: view.Handler(() => {
+                            openInlineEditor(
+                                scope,
+                                selection.filePath,
+                                selection.side,
+                                selection.line,
+                                selection.startLine,
+                                selection.side,
+                            );
+                        }),
+                    }),
+                    ui.button({
+                        key: "ghr-line-selection-cancel",
+                        text: "Cancel",
+                        size: "small",
+                        variant: "ghost",
+                        onPress: view.Handler(() => {
+                            lineSelection = null;
+                            notify();
+                        }),
+                    }),
+                ]),
+            ],
+        );
+    }
+
     function renderDiffContent(view, scope, sessionId, pr, file, threads, prDraftKey, showResolved, diffPaneWidth, wrapLines) {
         const hunks = parsePatch(file.patch);
         // In unwrapped mode hunks are as wide as the longest code line (the pane scrolls
@@ -1487,12 +1680,19 @@ module.exports = plugin.defineWindow((ctx) => {
         const attachmentMaxW = Math.max(200, Math.min(860, diffPaneWidth));
         const outdatedMaxW = Math.max(200, Math.min(784, diffPaneWidth));
         const anchors = new Set();
+        const rowObjects = [];
+        const hunkBounds = [];
         for (const hunk of hunks) {
+            const hunkStart = rowObjects.length;
             for (const row of hunk.rows) {
+                rowObjects.push(row);
                 if (row.newLine != null) anchors.add(`RIGHT:${row.newLine}`);
                 if (row.oldLine != null) anchors.add(`LEFT:${row.oldLine}`);
             }
+            hunkBounds.push({ start: hunkStart, end: rowObjects.length - 1 });
         }
+        const selection = selectionForFile(scope, file.path);
+        const selectionStart = selection ? (selection.startLine != null ? selection.startLine : selection.line) : null;
         const inlineThreads = new Map();
         const outdated = [];
         for (const thread of threads) {
@@ -1543,8 +1743,10 @@ module.exports = plugin.defineWindow((ctx) => {
                 ),
             );
         } else {
+            let flatIndex = 0;
             for (let hunkIndex = 0; hunkIndex < hunks.length; hunkIndex++) {
                 const hunk = hunks[hunkIndex];
+                const bounds = hunkBounds[hunkIndex];
                 const hunkHeaderChildren = [
                     ui.text(hunk.header, { size: 11, mono: true, color: "text-weak", noWrap: true }),
                 ];
@@ -1570,10 +1772,22 @@ module.exports = plugin.defineWindow((ctx) => {
                 ];
                 for (let rowIndex = 0; rowIndex < hunk.rows.length; rowIndex++) {
                     const row = hunk.rows[rowIndex];
+                    const currentIndex = flatIndex++;
                     const rightKey = row.newLine != null ? `RIGHT:${row.newLine}` : null;
                     const leftKey = row.oldLine != null ? `LEFT:${row.oldLine}` : null;
                     const anchor = anchorForRow(row);
                     const fill = row.kind === "add" ? "status-success-bg" : row.kind === "del" ? "status-danger-bg" : undefined;
+                    const selectedLine = selection ? lineForSide(row, selection.side) : null;
+                    const rowSelected =
+                        selection != null &&
+                        selectedLine != null &&
+                        selectedLine >= selectionStart &&
+                        selectedLine <= selection.line;
+                    const selectionHere =
+                        selection != null &&
+                        !selection.dragging &&
+                        selectedLine != null &&
+                        selectedLine === selection.line;
                     /** @type {UiBoxProps} */
                     const rowProps = {
                         key: `row-${hunkIndex}-${rowIndex}`,
@@ -1582,45 +1796,67 @@ module.exports = plugin.defineWindow((ctx) => {
                         align: wrapLines ? "start" : "center",
                         hoverGroup: true,
                         hover: "surface-hover",
+                        selected: rowSelected,
+                        onHover: view.Handler((event) => {
+                            if (event.entered) handleRowHover(scope, file.path, currentIndex);
+                        }),
                     };
-                    if (fill) rowProps.fill = fill;
+                    if (rowSelected) rowProps.fill = "surface-selected";
+                    else if (fill) rowProps.fill = fill;
+                    const startAnchorDrag = (event) => {
+                        if (anchor == null) return;
+                        handleLineDrag(
+                            scope,
+                            file,
+                            anchor.side,
+                            currentIndex,
+                            rowObjects,
+                            bounds.start,
+                            bounds.end,
+                            event,
+                        );
+                    };
                     const addButton =
                         anchor != null
                             ? ui.box({ key: `add-comment-wrap-${hunkIndex}-${rowIndex}`, revealOnHover: true }, [
-                                  ui.iconButton({
-                                      key: `add-comment-${hunkIndex}-${rowIndex}`,
-                                      icon: "plus",
-                                      label: "Add a review comment on this line",
-                                      help: "Add a review comment on this line",
-                                      size: "small",
-                                      variant: "ghost",
-                                      onPress: view.Handler(() => {
-                                          openInlineEditor(scope, file.path, anchor.side, anchor.line);
-                                      }),
-                                  }),
+                                  ui.box(
+                                      {
+                                          key: `add-comment-${hunkIndex}-${rowIndex}`,
+                                          w: 24,
+                                          h: 24,
+                                          radius: 4,
+                                          center: true,
+                                          role: "button",
+                                          label: "Add a review comment on this line",
+                                          help: "Add a review comment on this line",
+                                          focusable: true,
+                                          cursor: "pointer",
+                                          hover: "surface-hover",
+                                          press: "surface-press",
+                                          onPress: view.Handler(() => {
+                                              if (suppressPlusClick || (lineDrag && lineDrag.moved)) return;
+                                              openInlineEditor(scope, file.path, anchor.side, anchor.line);
+                                          }),
+                                          onDrag: view.Handler(startAnchorDrag),
+                                      },
+                                      [ui.icon("plus", { size: 14, color: "icon-base" })],
+                                  ),
                               ])
                             : null;
+                    const lineCell = (line) =>
+                        ui.text(line != null ? String(line) : "", {
+                            w: 42,
+                            size: 11,
+                            mono: true,
+                            tabular: true,
+                            color: "text-weaker",
+                            textAlign: "end",
+                            noWrap: true,
+                            px: 4,
+                        });
                     const rowChildren = [
-                        ui.text(row.oldLine != null ? String(row.oldLine) : "", {
-                            w: 42,
-                            size: 11,
-                            mono: true,
-                            tabular: true,
-                            color: "text-weaker",
-                            textAlign: "end",
-                            noWrap: true,
-                            px: 4,
-                        }),
-                        ui.text(row.newLine != null ? String(row.newLine) : "", {
-                            w: 42,
-                            size: 11,
-                            mono: true,
-                            tabular: true,
-                            color: "text-weaker",
-                            textAlign: "end",
-                            noWrap: true,
-                            px: 4,
-                        }),
+                        lineCell(row.oldLine),
+                        lineCell(row.newLine),
                         ui.row({ w: 44, gap: 0, align: "center", justify: "center" }, [
                             ui.text(row.kind === "add" ? "+" : row.kind === "del" ? "−" : " ", {
                                 size: 12,
@@ -1650,13 +1886,16 @@ module.exports = plugin.defineWindow((ctx) => {
                     for (const thread of threadsAt(rightKey)) attachments.push(renderThreadCard(view, scope, pr, thread));
                     for (const draft of draftsAt(leftKey)) attachments.push(renderDraftCard(view, prDraftKey, draft));
                     for (const draft of draftsAt(rightKey)) attachments.push(renderDraftCard(view, prDraftKey, draft));
+                    if (selectionHere) {
+                        attachments.push(renderLineSelectionAction(view, scope, selection));
+                    }
                     const editorHere =
                         inlineEditor != null &&
                         inlineEditor.scope.serverId === scope.serverId &&
                         inlineEditor.scope.directory === scope.directory &&
                         inlineEditor.filePath === file.path &&
                         ((inlineEditor.side === "RIGHT" && inlineEditor.line === row.newLine) ||
-                            (inlineEditor.side === "LEFT" && inlineEditor.line === row.oldLine && row.kind === "del"));
+                            (inlineEditor.side === "LEFT" && inlineEditor.line === row.oldLine));
                     if (editorHere) {
                         const inline = renderInlineEditor(view, scope, pr);
                         if (inline) attachments.push(inline);
@@ -2619,7 +2858,7 @@ module.exports = plugin.defineWindow((ctx) => {
                         },
                         [
                             ui.row({ w: "full", gap: 6, align: "center", wrap: true }, [
-                                ui.text(`${draft.path}:${draft.line} · ${draft.side === "LEFT" ? "old" : "new"} side`, {
+                                ui.text(format.formatCommentLocation(draft.path, draft.startLine, draft.line, draft.side), {
                                     size: 11,
                                     weight: "medium",
                                     color: "text-strong",

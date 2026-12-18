@@ -543,6 +543,14 @@ describe("GitHubService mutations", () => {
       body: "  Please fix the cache.  ",
       comments: [
         { path: "src/a.ts", line: 12, side: "RIGHT", body: "  Bound this cache.  " },
+        {
+          path: "src/a.ts",
+          line: 16,
+          side: "RIGHT",
+          startLine: 12,
+          startSide: "RIGHT",
+          body: "Keep this range together.",
+        },
         { path: "src/b.ts", line: 3, side: "LEFT", body: "   " },
       ],
     })
@@ -554,7 +562,17 @@ describe("GitHubService mutations", () => {
       commit_id: "abc123",
       event: "REQUEST_CHANGES",
       body: "Please fix the cache.",
-      comments: [{ path: "src/a.ts", line: 12, side: "RIGHT", body: "Bound this cache." }],
+      comments: [
+        { path: "src/a.ts", line: 12, side: "RIGHT", body: "Bound this cache." },
+        {
+          path: "src/a.ts",
+          line: 16,
+          side: "RIGHT",
+          start_line: 12,
+          start_side: "RIGHT",
+          body: "Keep this range together.",
+        },
+      ],
     })
   })
 
