@@ -18,6 +18,7 @@ function createFilesRenderer(options) {
     const editors = options.editors;
     const actions = options.actions;
     const renderDiffContent = options.renderDiffContent;
+    const interaction = options.interaction;
 
     function renderCommentCounters(counts) {
         const children = [];
@@ -386,7 +387,7 @@ function createFilesRenderer(options) {
                 );
             }
             const diffPaneWidth = Math.max(0, props.width - (!mobile && sidebarVisible ? 257 : 0));
-            const diffVersion = `${scope.serverId}:${scope.directory}:${current.path}:${current.patch}:${changed.Version()}:${prDraftKey}:${draftCount}:${viewState.showResolved}:${Math.round(diffPaneWidth)}:${viewState.wrapLines ? 1 : 0}${editors.dynamicEditorVersions()}`;
+            const diffVersion = `${scope.serverId}:${scope.directory}:${current.path}:${current.patch}:${changed.Version()}:${prDraftKey}:${draftCount}:${viewState.showResolved}:${Math.round(diffPaneWidth)}:${viewState.wrapLines ? 1 : 0}:${interaction.selectionVersionFor(scope, current.path)}${editors.dynamicEditorVersions()}`;
             diffPaneChildren.push(
                 view.Memo(`ghr-diff-${scope.serverId}-${scope.directory}-${current.path}`, diffVersion, () =>
                     renderDiffContent(

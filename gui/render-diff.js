@@ -366,6 +366,7 @@ function createDiffRenderer(options) {
                         color: "text-strong",
                         truncate: true,
                         shrink: true,
+                        noWrap: true,
                     }),
                     ui.spacer(),
                     ui.button({
@@ -402,8 +403,8 @@ function createDiffRenderer(options) {
     function renderDiffContent(view, scope, sessionId, pr, file, threads, prDraftKey, showResolved, diffPaneWidth, wrapLines) {
         const hunks = parsePatch(file.patch);
         // In unwrapped mode hunks are as wide as the longest code line (the pane scrolls
-        // horizontally), so cap inline review cards to the visible pane width instead of
-        // stretching them to the hunk.
+        // horizontally), so give inline review cards an explicit pane-bounded width instead
+        // of letting their layout width depend on the hunk.
         const attachmentMaxW = Math.max(200, Math.min(860, diffPaneWidth));
         const outdatedMaxW = Math.max(200, Math.min(784, diffPaneWidth));
         const anchors = new Set();
@@ -479,7 +480,7 @@ function createDiffRenderer(options) {
                 ];
                 if (hunk.section) {
                     hunkHeaderChildren.push(
-                        ui.text(hunk.section, { size: 11, color: "text-weaker", truncate: true, shrink: true }),
+                        ui.text(hunk.section, { size: 11, color: "text-weaker", truncate: true, shrink: true, noWrap: true }),
                     );
                 }
                 const hunkChildren = [
@@ -633,8 +634,7 @@ function createDiffRenderer(options) {
                             ui.col(
                                 {
                                     key: `row-attachments-${hunkIndex}-${rowIndex}`,
-                                    w: "full",
-                                    maxW: attachmentMaxW,
+                                    w: attachmentMaxW,
                                     pl: 92,
                                     pr: 8,
                                     py: 2,
