@@ -6,6 +6,7 @@ const ui = require("@opencode/ui");
 const format = require("./format");
 const prompts = require("./prompts");
 const { parsePatch } = require("./diff");
+const reviewContext = require("./review-context");
 const { createState } = require("./state");
 const fileReview = require("./file-review");
 
@@ -1165,6 +1166,143 @@ module.exports = plugin.defineWindow((ctx) => {
         return null;
     }
 
+    function renderCompactDiffRow(row, key) {
+        const fill = row.kind === "add" ? "status-success-bg" : row.kind === "del" ? "status-danger-bg" : undefined;
+        /** @type {UiBoxProps} */
+        const props = { key, w: "full", gap: 0, align: "start", px: 4, py: 1 };
+        if (fill) props.fill = fill;
+        return ui.row(props, [
+            ui.text(row.oldLine != null ? String(row.oldLine) : "", {
+                w: 34,
+                size: 10,
+                mono: true,
+                tabular: true,
+                color: "text-weaker",
+                textAlign: "end",
+                noWrap: true,
+                px: 2,
+            }),
+            ui.text(row.newLine != null ? String(row.newLine) : "", {
+                w: 34,
+                size: 10,
+                mono: true,
+                tabular: true,
+                color: "text-weaker",
+                textAlign: "end",
+                noWrap: true,
+                px: 2,
+            }),
+            ui.row({ w: 18, align: "center", justify: "center" }, [
+                ui.text(row.kind === "add" ? "+" : row.kind === "del" ? "−" : " ", {
+                    size: 11,
+                    mono: true,
+                    color: row.kind === "add" ? "status-success" : row.kind === "del" ? "status-danger" : "text-weaker",
+                }),
+            ]),
+            ui.text(row.content || " ", {
+                grow: 1,
+                minW: 0,
+                size: 11,
+                mono: true,
+                lineHeight: 16,
+                color: "text-base",
+                wrap: true,
+                selectable: true,
+            }),
+        ]);
+    }
+
+    function renderCodeCard(key, headerChildren, rows) {
+        const children = [
+            ui.row({ key: `${key}-header`, w: "full", gap: 6, align: "center", px: 8, py: 4, fill: "surface-2" }, headerChildren),
+        ];
+        for (let index = 0; index < rows.length; index++) {
+            children.push(renderCompactDiffRow(rows[index], `${key}-row-${index}`));
+        }
+        return ui.col(
+            {
+                key,
+                w: "full",
+                fill: "surface-1",
+                border: "border-weak",
+                borderWidth: 1,
+                radius: 6,
+                gap: 0,
+            },
+            children,
+        );
+    }
+
+    function renderContextBlock(key, item) {
+        const context = reviewContext.buildContext(item);
+        if (!context || context.rows.length === 0) return null;
+        const headerChildren = [];
+        if (context.path) {
+            headerChildren.push(ui.icon("file-document", { size: 13, color: "icon-weak" }));
+            headerChildren.push(
+                ui.text(context.path, { size: 11, mono: true, color: "text-weak", truncate: true, shrink: true }),
+            );
+        }
+        if (context.lineLabel) {
+            headerChildren.push(ui.text(context.lineLabel, { size: 11, color: "text-weaker", noWrap: true }));
+        }
+        return renderCodeCard(key, headerChildren, context.rows);
+    }
+
+    function suggestionLabel(index, total) {
+        return total > 1 ? `Suggested changeset ${index + 1}` : "Suggested changeset";
+    }
+
+    function renderSuggestionCard(key, item, suggestion, index, total) {
+        const diff = reviewContext.buildSuggestionDiff(item, suggestion);
+        const headerChildren = [];
+        if (item && item.path) {
+            headerChildren.push(ui.icon("file-document", { size: 13, color: "icon-weak" }));
+            headerChildren.push(
+                ui.text(item.path, { size: 11, mono: true, color: "text-weak", truncate: true, shrink: true }),
+            );
+        }
+        headerChildren.push(ui.spacer());
+        headerChildren.push(ui.text(diff.header, { size: 10, mono: true, color: "text-weak", noWrap: true }));
+        return ui.col({ key, w: "full", gap: 4 }, [
+            ui.row({ w: "full", gap: 6, align: "center" }, [
+                ui.text(suggestionLabel(index, total), { size: 11, weight: "medium", color: "text-weak" }),
+            ]),
+            renderCodeCard(`${key}-diff`, headerChildren, diff.rows),
+        ]);
+    }
+
+    function renderCommentBody(keyPrefix, body, size, contextItem) {
+        const segments = reviewContext.parseCommentBody(body || "");
+        const totalSuggestions = segments.filter((segment) => segment.type === "suggestion").length;
+        const children = [];
+        let suggestionIndex = 0;
+        for (const segment of segments) {
+            if (segment.type === "markdown") {
+                children.push(
+                    ui.markdown({
+                        key: `${keyPrefix}-md-${children.length}`,
+                        source: segment.source,
+                        size,
+                        w: "full",
+                    }),
+                );
+            } else {
+                children.push(
+                    renderSuggestionCard(
+                        `${keyPrefix}-suggestion-${suggestionIndex}`,
+                        contextItem,
+                        segment,
+                        suggestionIndex,
+                        totalSuggestions,
+                    ),
+                );
+                suggestionIndex++;
+            }
+        }
+        return children;
+    }
+
     function renderThreadCard(view, scope, pr, thread) {
         const uiState = threadUi(scope, thread);
         const root = thread.comments && thread.comments[0];
@@ -1249,6 +1387,8 @@ module.exports = plugin.defineWindow((ctx) => {
             );
         }
         children.push(ui.row({ w: "full", gap: 6, align: "center" }, headChildren));
+        const contextBlock = renderContextBlock(`thread-context-${thread.id}`, thread);
+        if (contextBlock) children.push(contextBlock);
 
         const comments = thread.comments || [];
         for (let index = 0; index < comments.length; index++) {
@@ -1268,7 +1408,9 @@ module.exports = plugin.defineWindow((ctx) => {
             }
             const commentChildren = [ui.row({ w: "full", gap: 6, align: "center", wrap: true }, commentHeadChildren)];
             if (comment.body && comment.body.trim().length > 0) {
-                commentChildren.push(ui.markdown({ source: comment.body, size: 12, w: "full" }));
+                commentChildren.push(
+                    ...renderCommentBody(`thread-comment-${thread.id}-${comment.id}`, comment.body, 12, thread),
+                );
             } else {
                 commentChildren.push(ui.text("(empty)", { size: 12, color: "text-weaker" }));
             }
@@ -2257,8 +2399,14 @@ module.exports = plugin.defineWindow((ctx) => {
                             );
                         }
                         const noteChildren = [ui.row({ w: "full", gap: 6, align: "center", wrap: true }, noteHeadChildren)];
+                        if (!note.replyToId) {
+                            const noteContext = renderContextBlock(`review-note-context-${item.id}-${note.id}`, note);
+                            if (noteContext) noteChildren.push(noteContext);
+                        }
                         if (note.body && note.body.trim().length > 0) {
-                            noteChildren.push(ui.markdown({ source: note.body, size: 12, w: "full" }));
+                            noteChildren.push(
+                                ...renderCommentBody(`review-note-${item.id}-${note.id}`, note.body, 12, note),
+                            );
                         }
                         reviewChildren.push(
                             ui.col(

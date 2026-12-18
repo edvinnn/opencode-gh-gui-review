@@ -267,8 +267,12 @@ describe("GitHubService read methods", () => {
   })
 
   it("loads review threads with pagination and nested comment pagination", async () => {
+    const diffHunk = "@@ -9,3 +9,4 @@\n line 9\n+line 10\n line 11"
     const runner = new FakeRunner((args) => {
       if (args[0] === "repo") return repoView
+      if (args.some((arg) => arg.includes("/pulls/42/comments"))) {
+        return ok([[{ id: 101, diff_hunk: diffHunk }]])
+      }
       const q = query(args)
       const v = vars(args)
       if (q.includes("node(id: $threadId)")) {
@@ -380,6 +384,7 @@ describe("GitHubService read methods", () => {
           originalLine: 10,
           side: "RIGHT",
           startLine: null,
+          diffHunk,
           comments: [
             {
               id: 101,
@@ -410,6 +415,7 @@ describe("GitHubService read methods", () => {
           originalLine: 5,
           side: "LEFT",
           startLine: null,
+          diffHunk: null,
           comments: [],
         },
       ],
@@ -467,7 +473,9 @@ describe("GitHubService read methods", () => {
               path: "src/a.ts",
               line: 12,
               original_line: 12,
+              start_line: 12,
               side: "RIGHT",
+              diff_hunk: "@@ -11,3 +11,3 @@\n line 11\n-old\n+new\n line 13",
               created_at: "2026-12-02T01:00:00Z",
               updated_at: "2026-12-02T01:00:00Z",
               html_url: "https://github.com/acme/widget/pull/42#discussion_r101",
@@ -513,7 +521,9 @@ describe("GitHubService read methods", () => {
               path: "src/a.ts",
               line: 12,
               originalLine: 12,
+              startLine: 12,
               side: "RIGHT",
+              diffHunk: "@@ -11,3 +11,3 @@\n line 11\n-old\n+new\n line 13",
             },
           ],
         },

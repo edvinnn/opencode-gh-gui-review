@@ -13,11 +13,11 @@ A local GUI plugin for OpenCode Desktop that adds a full GitHub pull request rev
   - **Files tab**:
     - File list with filter, status badges, add/delete counts, rename info, per-file review status selection (`Approved`, `Viewed`, `Needs more attention`), and inline comment counters (strong for published comments, muted for staged drafts).
     - Built-in diff view for the PR patches (hunk headers, old/new line numbers, additions/deletions).
-    - Inline review threads anchored to diff lines; resolved threads collapse and can be shown/hidden; outdated threads are listed separately.
+    - Inline review threads anchored to diff lines; each thread shows the commented diff-hunk context and renders GitHub `suggestion` blocks as red/green suggested-change diffs. Resolved threads collapse and can be shown/hidden; outdated threads are listed separately.
     - Reply to a thread, resolve/unresolve it, or ask the agent to address it.
     - Hover a line and click `+` to add a pending inline comment draft. Drafts can be edited/removed before submitting.
     - **Open in Review tab** button opens the built-in Review panel tab and focuses the file there via the `review.changes` contract.
-  - **Conversation tab**: PR description, review events (approved / changes requested / commented), issue comments, and a box to post a new conversation comment. Comments have an "Ask agent about this comment" action.
+  - **Conversation tab**: PR description, review events (approved / changes requested / commented), issue comments, and a box to post a new conversation comment. Inline review notes show their diff-hunk context and suggested-change diffs. Comments have an "Ask agent about this comment" action.
   - **Checks tab**: check runs and statuses with links to details.
   - **Commits tab**: commits in the PR with links to GitHub.
   - **Review dialog**: submit `Comment`, `Approve`, or `Request changes` reviews, with an optional summary body and all pending inline comment drafts attached in one GitHub review call.
@@ -132,7 +132,8 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 - The diff view is a custom `ui.*` rendering of GitHub's plain-text patch (no syntax highlighting). This preserves inline line-anchored review threads and the hover `+` draft flow, which the native `ui.diffView` does not expose for custom PR patches.
 - Only the PR associated with the current branch is detected (`gh pr view`); there is no PR picker for arbitrary PRs.
 - OpenCode Desktop loads GUI plugins from its own local sidecar server and global `opencode.json(c)`. When Desktop is connected to another server (for example Windows Desktop with a WSL or SSH server), configure the plugin in both the Desktop's local global config (for the GUI part) and the session server's global `opencode.json(c)` (for the server/RPC part). The panel and composer pill call the session's server through `Server.RpcAsync`, so `gh` and repository paths run on the server that hosts the session.
-- Inline comments are single-line anchored; multi-line ranges are not exposed in the UI yet (the RPC supports `startLine`/`startSide` for future use).
+- Inline comments are single-line anchored for composing new drafts; multi-line ranges are not exposed in the draft UI yet (the RPC supports `startLine`/`startSide` for future use). Existing multi-line threads are shown with their full line range.
+- GitHub suggested changes are rendered for review; Copilot's automated "Suggested changeset" blocks are not exposed by the GitHub REST/GraphQL APIs, so they are not available in the panel yet. Committing or batching suggestions directly from the panel is not available yet.
 - Review submission errors from GitHub (for example approving your own PR or missing permissions) are shown in the review dialog.
 - This is a local personal plugin (`private: true`), not published to npm.
 
@@ -146,6 +147,7 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 - `gui/init.js` — GUI window half (`plugin.defineWindow`): panel, command, side-panel menu row, composer pill, review dialog, interaction state, and `ui.*` rendering.
 - `gui/state.js` — cached PR summary/review data, pending inline draft comments, and async loading state.
 - `gui/diff.js` — unified patch parser used by the custom diff renderer.
+- `gui/review-context.js` — parses comment bodies for GitHub `suggestion` blocks and builds compact context and suggested-change diffs from review-comment hunks.
 - `gui/file-review.js` — per-file review statuses, persistence-map helpers, and inline comment counters.
 - `gui/format.js`, `gui/prompts.js` — formatting and agent prompt builders.
 - `tests/` — unit tests, including the GUI's pure helpers loaded as CommonJS.
