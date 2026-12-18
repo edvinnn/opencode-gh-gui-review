@@ -1,9 +1,52 @@
 // Cached PR summary/review data and pending inline draft comments.
 // The host wiring passes `rpc(scope, method, input)` and `notify()`.
 
+/** @typedef {import("./types").Scope} Scope */
+/** @typedef {import("./types").PrSummary} PrSummary */
+/** @typedef {import("./types").PrFile} PrFile */
+/** @typedef {import("./types").ReviewThread} ReviewThread */
+/** @typedef {import("./types").IssueComment} IssueComment */
+/** @typedef {import("./types").PrReview} PrReview */
+/** @typedef {import("./types").PrError} PrError */
+/** @typedef {import("./types").SummaryEntry} SummaryEntry */
+/** @typedef {import("./types").ReviewEntry} ReviewEntry */
+/** @typedef {import("./types").ReviewUi} ReviewUi */
+/** @typedef {import("./types").Draft} Draft */
+/** @typedef {import("./types").DraftEntries} DraftEntries */
+
+/**
+ * @typedef {Object} SummaryResult
+ * @property {boolean} ok
+ * @property {PrSummary} [pr]
+ * @property {PrError} [error]
+ *
+ * @typedef {Object} FilesResult
+ * @property {boolean} ok
+ * @property {PrFile[]} [files]
+ * @property {PrError} [error]
+ *
+ * @typedef {Object} ThreadsResult
+ * @property {boolean} ok
+ * @property {ReviewThread[]} [threads]
+ * @property {PrError} [error]
+ *
+ * @typedef {Object} ConversationResult
+ * @property {boolean} ok
+ * @property {IssueComment[]} [comments]
+ * @property {PrReview[]} [reviews]
+ * @property {PrError} [error]
+ *
+ * @typedef {Object} StateOptions
+ * @property {(scope: Scope, method: string, input: Record<string, unknown>) => Promise<any>} rpc
+ * @property {() => void} [notify]
+ * @property {(immediate: boolean) => void} [onDraftsChanged]
+ */
+
+/** @type {ReviewUi} */
 const EMPTY_UI = { activeTab: "files", selectedPath: null };
 const REVIEW_TTL = 60_000;
 
+/** @param {unknown} error @returns {PrError} */
 function clientFailure(error) {
     return {
         code: "unknown",
@@ -12,55 +55,72 @@ function clientFailure(error) {
     };
 }
 
+/** @param {StateOptions} options */
 function createState(options) {
     const rpc = options.rpc;
     const notify = options.notify || (() => {});
     const onDraftsChanged =
         typeof options.onDraftsChanged === "function" ? options.onDraftsChanged : null;
 
+    /** @param {boolean} [immediate] */
     function draftsChanged(immediate) {
         if (onDraftsChanged) onDraftsChanged(Boolean(immediate));
     }
 
+    /** @type {Map<string, SummaryEntry>} */
     const summaries = new Map();
+    /** @type {Map<string, Promise<SummaryEntry>>} */
     const summaryInflight = new Map();
+    /** @type {Map<string, ReviewEntry>} */
     const reviews = new Map();
+    /** @type {Map<string, Promise<void>>} */
     const reviewInflight = new Map();
+    /** @type {Map<string, ReviewUi>} */
     const reviewUi = new Map();
+    /** @type {Map<string, Draft[]>} */
     const drafts = new Map();
 
+    /** @param {Scope} scope @returns {string} */
     function scopeKey(scope) {
         return `${scope.serverId}\n${scope.directory}`;
     }
 
+    /** @param {Scope} scope @returns {string} */
     function reviewScope(scope) {
         return scopeKey(scope);
     }
 
+    /** @param {Scope} scope @param {number} number @returns {string} */
     function draftKey(scope, number) {
         return `${scope.serverId}\n${scope.directory}\n${number}`;
     }
 
+    /** @param {Scope} scope @returns {SummaryEntry | undefined} */
     function summaryFor(scope) {
         return summaries.get(scopeKey(scope));
     }
 
+    /** @param {Scope} scope @returns {ReviewEntry | undefined} */
     function reviewFor(scope) {
         return reviews.get(reviewScope(scope));
     }
 
+    /** @param {Scope} scope @returns {ReviewUi} */
     function reviewUiFor(scope) {
         return reviewUi.get(scopeKey(scope)) || EMPTY_UI;
     }
 
+    /** @param {Scope} scope @returns {boolean} */
     function isSummaryInflight(scope) {
         return summaryInflight.has(scopeKey(scope));
     }
 
+    /** @param {Scope} scope @returns {boolean} */
     function isReviewInflight(scope) {
         return reviewInflight.has(reviewScope(scope));
     }
 
+    /** @param {Scope} scope @param {string} tab */
     function setActiveReviewTab(scope, tab) {
         const key = scopeKey(scope);
         const current = reviewUi.get(key) || EMPTY_UI;
@@ -69,6 +129,7 @@ function createState(options) {
         notify();
     }
 
+    /** @param {Scope} scope @param {string | null} path */
     function setSelectedReviewPath(scope, path) {
         const key = scopeKey(scope);
         const current = reviewUi.get(key) || EMPTY_UI;
@@ -77,6 +138,7 @@ function createState(options) {
         notify();
     }
 
+    /** @param {Scope} scope @param {boolean} [force] @returns {Promise<SummaryEntry>} */
     function ensureSummary(scope, force) {
         const key = scopeKey(scope);
         const existing = summaries.get(key);
@@ -97,6 +159,7 @@ function createState(options) {
         notify();
 
         const task = (async () => {
+            /** @type {SummaryResult} */
             let result;
             try {
                 result = await rpc(scope, "summary", { directory: scope.directory });
@@ -110,7 +173,7 @@ function createState(options) {
             // different branch instead of leaving a stale pill/panel behind after a failed refresh.
             const keepPrevious = !result.ok && !(result.error && result.error.code === "no-pr");
             const entry = result.ok
-                ? { loading: false, pr: result.pr, error: null, fetchedAt: Date.now() }
+                ? { loading: false, pr: result.pr || null, error: null, fetchedAt: Date.now() }
                 : {
                       loading: false,
                       pr: keepPrevious ? previous : null,
@@ -128,11 +191,13 @@ function createState(options) {
         return task;
     }
 
+    /** @param {Scope | null | undefined} scope @param {boolean} [force] */
     function scheduleSummary(scope, force) {
         if (!scope || !scope.directory) return;
         void ensureSummary(scope, Boolean(force)).catch(() => {});
     }
 
+    /** @param {string} prKey @param {boolean} loading @returns {ReviewEntry} */
     function emptyReviewEntry(prKey, loading) {
         return {
             prKey,
@@ -149,10 +214,12 @@ function createState(options) {
         };
     }
 
+    /** @param {string} directory @param {PrSummary} pr @returns {string} */
     function reviewPrKey(directory, pr) {
         return `${directory}\n${pr.number}\n${pr.headSha}`;
     }
 
+    /** @param {Scope} scope @param {string} method @param {Record<string, unknown>} input @returns {Promise<any>} */
     async function readResult(scope, method, input) {
         try {
             const output = await rpc(scope, method, input);
@@ -165,6 +232,7 @@ function createState(options) {
         }
     }
 
+    /** @param {Scope} scope @param {boolean} [force] @returns {Promise<void>} */
     function ensureReview(scope, force) {
         const key = reviewScope(scope);
         const existing = reviews.get(key);
@@ -257,7 +325,7 @@ function createState(options) {
 
             if (filesResult.ok) {
                 const selected = reviewUiFor(scope).selectedPath;
-                if (!selected || !filesResult.files.some((file) => file.path === selected)) {
+                if (!selected || !filesResult.files.some((/** @type {PrFile} */ file) => file.path === selected)) {
                     setSelectedReviewPath(scope, filesResult.files[0] ? filesResult.files[0].path : null);
                 }
             }
@@ -270,16 +338,19 @@ function createState(options) {
         return task;
     }
 
+    /** @param {string} key @returns {Draft[]} */
     function draftsFor(key) {
         return drafts.get(key) || [];
     }
 
+    /** @param {string} key @param {Draft} draft */
     function addDraft(key, draft) {
         drafts.set(key, [...(drafts.get(key) || []), draft]);
         draftsChanged(true);
         notify();
     }
 
+    /** @param {string} key @param {string} id @param {string} body */
     function updateDraft(key, id, body) {
         const list = drafts.get(key);
         if (!list) return;
@@ -295,6 +366,7 @@ function createState(options) {
         // Deliberately quiet for renders: called from an editor's Changed signal on every keystroke.
     }
 
+    /** @param {string} key @param {string} id */
     function removeDraft(key, id) {
         const list = drafts.get(key);
         if (!list) return;
@@ -306,19 +378,21 @@ function createState(options) {
         notify();
     }
 
+    /** @param {string} key */
     function clearDrafts(key) {
         if (!drafts.delete(key)) return;
         draftsChanged(true);
         notify();
     }
 
+    /** @returns {string[]} */
     function draftKeys() {
         return Array.from(drafts.keys());
     }
 
-    /** @returns {Record<string, any[]>} */
+    /** @returns {DraftEntries} */
     function draftEntriesSnapshot() {
-        /** @type {Record<string, any[]>} */
+        /** @type {DraftEntries} */
         const entries = {};
         for (const [key, list] of drafts.entries()) {
             entries[key] = list.map((draft) => ({ ...draft }));
@@ -326,7 +400,7 @@ function createState(options) {
         return entries;
     }
 
-    /** Merges restored drafts by id, preserving any drafts created before loading finished. */
+    /** Merges restored drafts by id, preserving any drafts created before loading finished. @param {unknown} entries @returns {boolean} */
     function restoreDrafts(entries) {
         if (!entries || typeof entries !== "object") return false;
         let changed = false;

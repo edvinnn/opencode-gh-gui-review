@@ -2,12 +2,21 @@
 // source for multi-line selection), the pending line-selection card, and the attached
 // thread, draft and inline editor cards.
 
+/** @typedef {import("./types").Scope} Scope */
+/** @typedef {import("./types").PrSummary} PrSummary */
+/** @typedef {import("./types").PrFile} PrFile */
+/** @typedef {import("./types").ReviewThread} ReviewThread */
+/** @typedef {import("./types").Draft} Draft */
+/** @typedef {import("./types").DiffRow} DiffRow */
+/** @typedef {import("./types").LineSelection} LineSelection */
+
 const ui = require("@opencode/ui");
 const format = require("./format");
 const prompts = require("./prompts");
 const { parsePatch, lineForSide, anchorForRow } = require("./diff");
 const { badge, avatar } = require("./format-ui");
 
+/** @param {Record<string, any>} options */
 function createDiffRenderer(options) {
     const state = options.state;
     const notify = options.notify;
@@ -18,6 +27,7 @@ function createDiffRenderer(options) {
     const interaction = options.interaction;
     const times = options.times;
 
+    /** @param {View} view @param {Scope} scope @param {PrSummary} pr @param {ReviewThread} thread @returns {UiNode} */
     function renderThreadCard(view, scope, pr, thread) {
         const threadUi = uiState.threadUi(scope, thread);
         const root = thread.comments && thread.comments[0];
@@ -232,6 +242,7 @@ function createDiffRenderer(options) {
         );
     }
 
+    /** @param {View} view @param {string} prDraftKey @param {Draft} draft @returns {UiNode} */
     function renderDraftCard(view, prDraftKey, draft) {
         const editor = editors.ensureDraftEditor(prDraftKey, draft);
         return ui.col(
@@ -274,6 +285,7 @@ function createDiffRenderer(options) {
         );
     }
 
+    /** @param {View} view @param {Scope} scope @param {PrSummary} pr @returns {UiNode | null} */
     function renderInlineEditor(view, scope, pr) {
         const current = editors.inline();
         if (!current) return null;
@@ -336,6 +348,7 @@ function createDiffRenderer(options) {
         );
     }
 
+    /** @param {View} view @param {Scope} scope @param {LineSelection} selection @returns {UiNode} */
     function renderLineSelectionAction(view, scope, selection) {
         const range = format.formatLineRange(selection.startLine, selection.line);
         const sideLabel = selection.side === "LEFT" ? "old" : "new";
@@ -393,6 +406,19 @@ function createDiffRenderer(options) {
         );
     }
 
+    /**
+     * @param {View} view
+     * @param {Scope} scope
+     * @param {string} sessionId
+     * @param {PrSummary} pr
+     * @param {PrFile} file
+     * @param {ReviewThread[]} threads
+     * @param {string} prDraftKey
+     * @param {boolean} showResolved
+     * @param {number} diffPaneWidth
+     * @param {boolean} wrapLines
+     * @returns {UiNode}
+     */
     function renderDiffContent(view, scope, sessionId, pr, file, threads, prDraftKey, showResolved, diffPaneWidth, wrapLines) {
         const hunks = parsePatch(file.patch);
         // In unwrapped mode hunks are as wide as the longest code line (the pane scrolls
@@ -401,7 +427,9 @@ function createDiffRenderer(options) {
         const attachmentMaxW = Math.max(200, Math.min(860, diffPaneWidth));
         const outdatedMaxW = Math.max(200, Math.min(784, diffPaneWidth));
         const anchors = new Set();
+        /** @type {DiffRow[]} */
         const rowObjects = [];
+        /** @type {{ start: number; end: number }[]} */
         const hunkBounds = [];
         for (const hunk of hunks) {
             const hunkStart = rowObjects.length;
@@ -414,6 +442,7 @@ function createDiffRenderer(options) {
         }
         const selection = interaction.selectionForFile(scope, file.path);
         const selectionStart = selection ? (selection.startLine != null ? selection.startLine : selection.line) : null;
+        /** @type {Map<string, ReviewThread[]>} */
         const inlineThreads = new Map();
         const outdated = [];
         for (const thread of threads) {
@@ -428,7 +457,8 @@ function createDiffRenderer(options) {
                 outdated.push(thread);
             }
         }
-        const fileDrafts = state.draftsFor(prDraftKey).filter((draft) => draft.path === file.path);
+        const fileDrafts = state.draftsFor(prDraftKey).filter((/** @type {Draft} */ draft) => draft.path === file.path);
+        /** @type {Map<string, Draft[]>} */
         const draftIndex = new Map();
         for (const draft of fileDrafts) {
             const key = `${draft.side}:${draft.line}`;
@@ -436,8 +466,11 @@ function createDiffRenderer(options) {
             list.push(draft);
             draftIndex.set(key, list);
         }
+        /** @param {ReviewThread} thread */
         const visible = (thread) => showResolved || !thread.isResolved;
+        /** @param {string | null} key @returns {ReviewThread[]} */
         const threadsAt = (key) => (key ? (inlineThreads.get(key) || []).filter(visible) : []);
+        /** @param {string | null} key @returns {Draft[]} */
         const draftsAt = (key) => (key ? draftIndex.get(key) || [] : []);
 
         const children = [];
@@ -524,6 +557,7 @@ function createDiffRenderer(options) {
                     };
                     if (rowSelected) rowProps.fill = "surface-selected";
                     else if (fill) rowProps.fill = fill;
+                    /** @param {UiEvent} event */
                     const startAnchorDrag = (event) => {
                         if (anchor == null) return;
                         interaction.handleLineDrag(
@@ -564,6 +598,7 @@ function createDiffRenderer(options) {
                                   ),
                               ])
                             : null;
+                    /** @param {number | null} line */
                     const lineCell = (line) =>
                         ui.text(line != null ? String(line) : "", {
                             w: 42,

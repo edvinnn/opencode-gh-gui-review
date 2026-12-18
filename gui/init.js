@@ -7,6 +7,9 @@
 
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
+
+/** @typedef {import("./types").Scope} Scope */
+
 const format = require("./format");
 const { createState } = require("./state");
 const { createUiState } = require("./ui-state");
@@ -51,6 +54,7 @@ module.exports = plugin.defineWindow((ctx) => {
         changed.Fire();
     }
 
+    /** @param {string | null | undefined} sessionId @param {string | null | undefined} directory @returns {Scope} */
     function scopeFor(sessionId, directory) {
         const session = sessionId ? Sessions.Get(sessionId) : Sessions.Routed();
         return {
@@ -59,7 +63,9 @@ module.exports = plugin.defineWindow((ctx) => {
         };
     }
 
+    /** @param {Scope} scope @param {string} method @param {Record<string, unknown>} input @returns {Promise<any>} */
     async function callRpc(scope, method, input) {
+        /** @type {{ directory: string, server?: string }} */
         const options = { directory: scope.directory };
         if (scope.serverId) options.server = scope.serverId;
         let res;
@@ -104,6 +110,7 @@ module.exports = plugin.defineWindow((ctx) => {
     // order so each keeps rebinding to the same host slot across plugin reloads.
     const editors = createEditors(ctx, { state });
     const interaction = createInteraction({ state, notify });
+    /** @type {import("./types").ReviewDialogState} */
     const reviewDialog = {
         action: "COMMENT",
         busy: false,
@@ -290,6 +297,7 @@ module.exports = plugin.defineWindow((ctx) => {
         },
     });
 
+    /** @param {Session | null | undefined} session */
     function scheduleSummaryForSession(session) {
         if (!session || !session.directory) return;
         // The summary cache is keyed by directory, not branch or session, so revalidate when the
@@ -316,10 +324,12 @@ module.exports = plugin.defineWindow((ctx) => {
             const pr = entry.pr;
             if (!pr) return null;
             const checks = format.summarizeChecks(pr.checks);
+            /** @type {Tone | undefined} */
             let tone;
             if (checks.failing > 0) tone = "danger";
             else if (checks.pending > 0) tone = "warning";
             else if (pr.state === "open" && !pr.isDraft) tone = "success";
+            /** @type {ComposerPillView} */
             const view = {
                 icon: "github",
                 label: `#${pr.number} ${pr.title}`,
