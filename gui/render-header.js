@@ -3,7 +3,7 @@
 
 const ui = require("@opencode/ui");
 const format = require("./format");
-const { pill, reviewIcon, reviewerIcon, reviewerColor, checkTone, prStateColor } = require("./format-ui");
+const { badge, reviewIcon, reviewerIcon, reviewerColor, checkTone, prStateTone } = require("./format-ui");
 
 function createHeaderRenderer(options) {
     const state = options.state;
@@ -16,50 +16,25 @@ function createHeaderRenderer(options) {
         const loading = Boolean(entry && entry.loading) || Boolean(review && review.loading);
         let decisionBadge = null;
         if (decision) {
-            const color =
+            const variant =
                 pr.reviewDecision === "APPROVED"
-                    ? "status-success"
+                    ? "success"
                     : pr.reviewDecision === "CHANGES_REQUESTED"
-                      ? "status-danger"
-                      : "status-warning";
-            const fill =
-                pr.reviewDecision === "APPROVED"
-                    ? "status-success-bg"
-                    : pr.reviewDecision === "CHANGES_REQUESTED"
-                      ? "status-danger-bg"
-                      : "status-warning-bg";
-            decisionBadge = ui.row(
-                {
-                    key: "pr-review-decision-badge",
-                    gap: 4,
-                    align: "center",
-                    px: 8,
-                    py: 2,
-                    radius: 999,
-                    fill,
-                    border: color,
-                    borderWidth: 1,
-                },
-                [
-                    ui.icon(reviewIcon(pr.reviewDecision), { size: 12, color }),
-                    ui.text(decision, { size: 11, weight: "medium", color, noWrap: true }),
-                ],
-            );
+                      ? "danger"
+                      : "warning";
+            decisionBadge = badge(decision, variant, reviewIcon(pr.reviewDecision));
         }
         const topChildren = [
             ui.icon("github", { size: 16, color: "icon-weak" }),
             ui.text(`#${pr.number}`, { size: 13, weight: "semibold", color: "text-weak", tabular: true }),
-            ui.box({ key: "pr-state-badge", px: 8, py: 1, radius: 999, fill: "surface-2" }, [
-                ui.text(format.prStateLabel(pr), {
-                    size: 11,
-                    weight: "medium",
-                    color: prStateColor(pr),
-                    noWrap: true,
-                }),
-            ]),
+            ui.badge({
+                key: "pr-state-badge",
+                text: format.prStateLabel(pr),
+                variant: prStateTone(pr),
+            }),
         ];
         if (decisionBadge) topChildren.push(decisionBadge);
-        if (pr.mergeable === "CONFLICTING") topChildren.push(pill("Conflicts", "danger"));
+        if (pr.mergeable === "CONFLICTING") topChildren.push(badge("Conflicts", "danger"));
         topChildren.push(ui.spacer());
         if (loading) topChildren.push(ui.loader({ size: 14 }));
         topChildren.push(
@@ -100,7 +75,7 @@ function createHeaderRenderer(options) {
                 }),
             ]),
         ];
-        if (pr.isCrossRepository) metaChildren.push(pill("fork", undefined));
+        if (pr.isCrossRepository) metaChildren.push(badge("fork"));
         metaChildren.push(
             ui.row({ gap: 4, align: "center" }, [
                 ui.text(`+${pr.additions}`, { size: 12, color: "status-success", tabular: true }),
@@ -120,7 +95,7 @@ function createHeaderRenderer(options) {
         });
 
         const labelChildren = [];
-        for (const label of pr.labels) labelChildren.push(pill(label, undefined));
+        for (const label of pr.labels) labelChildren.push(badge(label));
         const labelsRow = labelChildren.length > 0 ? ui.row({ w: "full", gap: 6, align: "center", wrap: true }, labelChildren) : null;
 
         const children = [top, title, meta];

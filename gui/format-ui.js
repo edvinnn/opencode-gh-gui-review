@@ -1,4 +1,4 @@
-// Shared UI building blocks for the render modules: pills, avatars, path helpers,
+// Shared UI building blocks for the render modules: badges, avatars, path helpers,
 // status colors/icons/verbs, relative/absolute time labels and the error card.
 
 const ui = require("@opencode/ui");
@@ -15,11 +15,12 @@ const AVATAR_COLORS = /** @type {Color[]} */ ([
     "avatar-yellow",
 ]);
 
-function pill(text, tone, icon) {
+function badge(text, tone, icon) {
+    /** @type {UiBadgeProps} */
     const props = { text };
-    if (tone) props.tone = tone;
+    if (tone) props.variant = tone;
     if (icon) props.icon = icon;
-    return ui.pill(props);
+    return ui.badge(props);
 }
 
 function avatar(name, size) {
@@ -154,13 +155,6 @@ function prStateTone(pr) {
     return "danger";
 }
 
-function prStateColor(pr) {
-    if (pr.isDraft) return "text-weak";
-    if (pr.state === "open") return "status-success";
-    if (pr.state === "merged") return "status-info";
-    return "status-danger";
-}
-
 /**
  * Time labels read the host clock and locale services, so the render modules share
  * one formatter instead of each reaching for the services themselves.
@@ -245,7 +239,7 @@ function renderErrorBlock(view, error, onRetry) {
 
 module.exports = {
     AVATAR_COLORS,
-    pill,
+    badge,
     avatar,
     basename,
     dirname,
@@ -258,7 +252,6 @@ module.exports = {
     reviewerColor,
     reviewerIcon,
     prStateTone,
-    prStateColor,
     createTimeFormatter,
     renderErrorBlock,
 };
