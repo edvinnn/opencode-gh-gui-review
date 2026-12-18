@@ -5,7 +5,8 @@
 
 const { commentRangeForRows } = require("./diff");
 
-const DIFF_ROW_HEIGHT = 18;
+// Diff rows are 24px tall because of the 24x24 add-comment button.
+const DIFF_ROW_HEIGHT = 24;
 
 function createInteraction(options) {
     const state = options.state;
@@ -20,6 +21,13 @@ function createInteraction(options) {
         if (lineSelection.scopeKey !== state.scopeKey(scope)) return null;
         if (lineSelection.filePath !== filePath) return null;
         return lineSelection;
+    }
+
+    function selectionVersionFor(scope, filePath) {
+        const selection = selectionForFile(scope, filePath);
+        if (!selection) return "-";
+        const startLine = selection.startLine == null ? "" : selection.startLine;
+        return `${selection.side}:${startLine}:${selection.line}:${selection.dragging ? 1 : 0}`;
     }
 
     function buildLineSelection(drag, targetIndex) {
@@ -132,6 +140,7 @@ function createInteraction(options) {
 
     return {
         selectionForFile,
+        selectionVersionFor,
         handleLineDrag,
         handleRowHover,
         clearSelection,

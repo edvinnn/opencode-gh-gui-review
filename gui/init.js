@@ -128,6 +128,7 @@ module.exports = plugin.defineWindow((ctx) => {
         uiState,
         editors,
         actions,
+        interaction,
         renderDiffContent,
     }).renderFilesTab;
     const renderConversationTab = createConversationRenderer({
