@@ -4,6 +4,17 @@ function shortSha(sha) {
     return String(sha || "").slice(0, 7);
 }
 
+function formatLineRange(startLine, line) {
+    if (startLine != null && line != null && startLine !== line) return `${startLine}–${line}`;
+    return line == null ? "" : String(line);
+}
+
+function formatCommentLocation(path, startLine, line, side) {
+    const where = `${path}:${formatLineRange(startLine, line)}`;
+    if (!side) return where;
+    return `${where} · ${side === "LEFT" ? "old" : "new"} side`;
+}
+
 function fileStatusLetter(status) {
     switch (status) {
         case "added":
@@ -138,6 +149,8 @@ function initials(name) {
 
 module.exports = {
     shortSha,
+    formatLineRange,
+    formatCommentLocation,
     fileStatusLetter,
     fileStatusClass,
     summarizeChecks,

@@ -15,7 +15,7 @@ A local GUI plugin for OpenCode Desktop that adds a full GitHub pull request rev
     - Built-in diff view for the PR patches (hunk headers, old/new line numbers, additions/deletions).
     - Inline review threads anchored to diff lines; resolved threads collapse and can be shown/hidden; outdated threads are listed separately.
     - Reply to a thread, resolve/unresolve it, or ask the agent to address it.
-    - Hover a line and click `+` to add a pending inline comment draft. Drafts can be edited/removed before submitting.
+    - Hover a line and click `+` to add a pending inline comment draft, or drag from the `+` button to select a multi-line range and add a range comment. Drafts can be edited/removed before submitting.
     - **Open in Review tab** button opens the built-in Review panel tab and focuses the file there via the `review.changes` contract.
   - **Conversation tab**: PR description, review events (approved / changes requested / commented), issue comments, and a box to post a new conversation comment. Comments have an "Ask agent about this comment" action.
   - **Checks tab**: check runs and statuses with links to details.
@@ -120,7 +120,7 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
    - Side panel **+** menu → **Pull request**.
    - Command palette → **Open pull request review** (default keybind `Ctrl/Cmd+Alt+P`, changeable in Settings → Shortcuts).
    - Type `/pr` in the composer.
-4. In **Files**, click a line's `+` button (appears on hover in the gutter) to add an inline comment draft. Click **Submit review** in the header to submit a `Comment`, `Approve`, or `Request changes` review with your drafts.
+4. In **Files**, click a line's `+` button (appears on hover in the gutter) to add an inline comment draft, or click and drag from the `+` button to select a multi-line range, then click **Add review comment**. Click **Submit review** in the header to submit a `Comment`, `Approve`, or `Request changes` review with your drafts.
 5. Use **Reply**, **Resolve/Unresolve**, and the conversation composer to interact with existing PR discussions.
 6. Use **Ask agent to review** or **Ask agent** in a thread/comment to put a prompt into the composer; edit it if you like and press Enter. The agent is told to run `gh` itself for the full PR data.
 
@@ -132,7 +132,7 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 - The diff view is a custom `ui.*` rendering of GitHub's plain-text patch (no syntax highlighting). This preserves inline line-anchored review threads and the hover `+` draft flow, which the native `ui.diffView` does not expose for custom PR patches.
 - Only the PR associated with the current branch is detected (`gh pr view`); there is no PR picker for arbitrary PRs.
 - OpenCode Desktop loads GUI plugins from its own local sidecar server and global `opencode.json(c)`. When Desktop is connected to another server (for example Windows Desktop with a WSL or SSH server), configure the plugin in both the Desktop's local global config (for the GUI part) and the session server's global `opencode.json(c)` (for the server/RPC part). The panel and composer pill call the session's server through `Server.RpcAsync`, so `gh` and repository paths run on the server that hosts the session.
-- Inline comments are single-line anchored; multi-line ranges are not exposed in the UI yet (the RPC supports `startLine`/`startSide` for future use).
+- Inline comments can be single-line or multi-line ranges within one diff hunk on one side (`startLine`/`startSide` are sent to GitHub); cross-side ranges spanning added and deleted lines are not offered in the UI.
 - Review submission errors from GitHub (for example approving your own PR or missing permissions) are shown in the review dialog.
 - This is a local personal plugin (`private: true`), not published to npm.
 
