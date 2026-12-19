@@ -3,19 +3,29 @@
 // the click that follows a finished drag. Line numbers and the marker column never start
 // a drag; only the `+` button does.
 
+/** @typedef {import("./types").Scope} Scope */
+/** @typedef {import("./types").PrFile} PrFile */
+/** @typedef {import("./types").DiffRow} DiffRow */
+/** @typedef {import("./types").LineSelection} LineSelection */
+/** @typedef {import("./types").LineDrag} LineDrag */
+
 const { commentRangeForRows } = require("./diff");
 
 // Diff rows are 24px tall because of the 24x24 add-comment button.
 const DIFF_ROW_HEIGHT = 24;
 
+/** @param {{ state: { scopeKey(scope: Scope): string }, notify: () => void }} options */
 function createInteraction(options) {
     const state = options.state;
     const notify = options.notify;
 
+    /** @type {LineSelection | null} */
     let lineSelection = null;
+    /** @type {LineDrag | null} */
     let lineDrag = null;
     let suppressPlusClick = false;
 
+    /** @param {Scope} scope @param {string} filePath @returns {LineSelection | null} */
     function selectionForFile(scope, filePath) {
         if (!lineSelection) return null;
         if (lineSelection.scopeKey !== state.scopeKey(scope)) return null;
@@ -23,6 +33,7 @@ function createInteraction(options) {
         return lineSelection;
     }
 
+    /** @param {Scope} scope @param {string} filePath @returns {string} */
     function selectionVersionFor(scope, filePath) {
         const selection = selectionForFile(scope, filePath);
         if (!selection) return "-";
@@ -30,6 +41,7 @@ function createInteraction(options) {
         return `${selection.side}:${startLine}:${selection.line}:${selection.dragging ? 1 : 0}`;
     }
 
+    /** @param {LineDrag} drag @param {number} targetIndex @returns {LineSelection | null} */
     function buildLineSelection(drag, targetIndex) {
         const clamped = Math.max(drag.hunkStart, Math.min(drag.hunkEnd, targetIndex));
         const range = commentRangeForRows(drag.rows, drag.anchorIndex, clamped, drag.side);
@@ -46,6 +58,15 @@ function createInteraction(options) {
         };
     }
 
+    /**
+     * @param {Scope} scope
+     * @param {PrFile} file
+     * @param {"LEFT" | "RIGHT"} side
+     * @param {number} index
+     * @param {DiffRow[]} rows
+     * @param {number} hunkStart
+     * @param {number} hunkEnd
+     */
     function beginLineDrag(scope, file, side, index, rows, hunkStart, hunkEnd) {
         const drag = {
             scopeKey: state.scopeKey(scope),
@@ -64,6 +85,7 @@ function createInteraction(options) {
         // Deliberately quiet on pointer down so the host keeps the drag target stable.
     }
 
+    /** @param {LineDrag} drag @param {number} targetIndex @param {boolean} fromHover */
     function updateLineDragTarget(drag, targetIndex, fromHover) {
         if (!drag || lineDrag !== drag) return;
         if (fromHover) drag.usedHover = true;
@@ -78,6 +100,16 @@ function createInteraction(options) {
         notify();
     }
 
+    /**
+     * @param {Scope} scope
+     * @param {PrFile} file
+     * @param {"LEFT" | "RIGHT"} side
+     * @param {number} index
+     * @param {DiffRow[]} rows
+     * @param {number} hunkStart
+     * @param {number} hunkEnd
+     * @param {UiEvent} event
+     */
     function handleLineDrag(scope, file, side, index, rows, hunkStart, hunkEnd, event) {
         const scopeKey = state.scopeKey(scope);
         if (event.phase === "down") {
@@ -107,6 +139,7 @@ function createInteraction(options) {
         notify();
     }
 
+    /** @param {Scope} scope @param {string} filePath @param {number} index */
     function handleRowHover(scope, filePath, index) {
         const drag = lineDrag;
         if (!drag) return;
@@ -131,6 +164,7 @@ function createInteraction(options) {
         return Boolean(suppressPlusClick || (lineDrag && lineDrag.moved));
     }
 
+    /** @param {string} scopeKey @param {Set<string>} paths */
     function pruneSelection(scopeKey, paths) {
         if (lineSelection && lineSelection.scopeKey === scopeKey && !paths.has(lineSelection.filePath)) {
             lineSelection = null;

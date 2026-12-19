@@ -1,20 +1,29 @@
 // Formatting helpers shared by the GUI plugin.
 
+/** @typedef {import("./types").PrSummary} PrSummary */
+/** @typedef {import("./types").PrError} PrError */
+/** @typedef {import("./types").Reviewer} Reviewer */
+/** @typedef {import("./types").Check} Check */
+
+/** @param {unknown} sha @returns {string} */
 function shortSha(sha) {
     return String(sha || "").slice(0, 7);
 }
 
+/** @param {number | null | undefined} startLine @param {number | null | undefined} line @returns {string} */
 function formatLineRange(startLine, line) {
     if (startLine != null && line != null && startLine !== line) return `${startLine}–${line}`;
     return line == null ? "" : String(line);
 }
 
+/** @param {string} path @param {number | null | undefined} startLine @param {number | null | undefined} line @param {string | null | undefined} [side] @returns {string} */
 function formatCommentLocation(path, startLine, line, side) {
     const where = `${path}:${formatLineRange(startLine, line)}`;
     if (!side) return where;
     return `${where} · ${side === "LEFT" ? "old" : "new"} side`;
 }
 
+/** @param {string | null | undefined} status @returns {string} */
 function fileStatusLetter(status) {
     switch (status) {
         case "added":
@@ -35,6 +44,7 @@ function fileStatusLetter(status) {
     }
 }
 
+/** @param {string | null | undefined} status @returns {string} */
 function fileStatusClass(status) {
     switch (status) {
         case "added":
@@ -49,6 +59,7 @@ function fileStatusClass(status) {
     }
 }
 
+/** @param {Check[] | null | undefined} checks */
 function summarizeChecks(checks) {
     let passing = 0;
     let failing = 0;
@@ -70,6 +81,7 @@ function summarizeChecks(checks) {
     return { passing, failing, pending, neutral, total, tone, label: total === 0 ? "No checks" : parts.join(" · ") };
 }
 
+/** @param {string | null | undefined} state @returns {IconName} */
 function checkIcon(state) {
     switch (state) {
         case "success":
@@ -88,10 +100,12 @@ function checkIcon(state) {
     }
 }
 
+/** @param {Reviewer} reviewer @returns {string} */
 function reviewerLabel(reviewer) {
     return reviewer.kind === "team" ? `${reviewer.name} (team)` : reviewer.name;
 }
 
+/** @param {Reviewer} reviewer @returns {string} */
 function reviewerStateLabel(reviewer) {
     switch (reviewer.state) {
         case "approved":
@@ -109,6 +123,7 @@ function reviewerStateLabel(reviewer) {
     }
 }
 
+/** @param {string | null | undefined} decision @returns {string | null} */
 function reviewDecisionLabel(decision) {
     switch (decision) {
         case "APPROVED":
@@ -122,6 +137,7 @@ function reviewDecisionLabel(decision) {
     }
 }
 
+/** @param {PrSummary} pr @returns {string} */
 function prStateLabel(pr) {
     if (pr.isDraft) return "Draft";
     if (pr.state === "open") return "Open";
@@ -129,16 +145,19 @@ function prStateLabel(pr) {
     return "Closed";
 }
 
+/** @param {PrSummary} pr @returns {string} */
 function prStateClass(pr) {
     if (pr.isDraft) return "draft";
     return pr.state;
 }
 
+/** @param {PrError | null | undefined} error @returns {string} */
 function formatPrError(error) {
     if (!error) return "Something went wrong.";
     return error.hint ? `${error.message} ${error.hint}` : error.message;
 }
 
+/** @param {unknown} name @returns {string} */
 function initials(name) {
     const trimmed = String(name || "").trim();
     if (!trimmed) return "?";
