@@ -2,9 +2,41 @@
 // comment drafts, thread replies and resolve toggles, conversation comments, the
 // review dialog flow, per-file review statuses, and composer/panel navigation.
 
+/** @typedef {import("./types").Scope} Scope */
+/** @typedef {import("./types").PrSummary} PrSummary */
+/** @typedef {import("./types").PrFile} PrFile */
+/** @typedef {import("./types").ReviewThread} ReviewThread */
+/** @typedef {import("./types").Draft} Draft */
+/** @typedef {import("./types").ReviewDialogState} ReviewDialogState */
+/** @typedef {import("./types").StateApi} StateApi */
+/** @typedef {import("./types").UiStateApi} UiStateApi */
+/** @typedef {import("./types").EditorsApi} EditorsApi */
+/** @typedef {import("./types").InteractionApi} InteractionApi */
+/** @typedef {import("./types").FileReviewMap} FileReviewMap */
+/** @typedef {import("./types").RpcCall} RpcCall */
+
 const format = require("./format");
 const fileReview = require("./file-review");
 
+/**
+ * @param {{
+ *   state: StateApi,
+ *   notify: () => void,
+ *   callRpc: RpcCall,
+ *   System: { RandomId(): string, Now(): number },
+ *   Dialog: DialogService,
+ *   Toast: ToastService,
+ *   Layout: LayoutService,
+ *   Composer: ComposerService,
+ *   Menu: MenuService,
+ *   changesLive: Live<any>,
+ *   fileReviewStore: StoreValue<FileReviewMap>,
+ *   editors: EditorsApi,
+ *   interaction: InteractionApi,
+ *   uiState: UiStateApi,
+ *   reviewDialog: ReviewDialogState,
+ * }} options
+ */
 function createActions(options) {
     const state = options.state;
     const notify = options.notify;
@@ -22,8 +54,10 @@ function createActions(options) {
     const uiState = options.uiState;
     const reviewDialog = options.reviewDialog;
 
+    /** @type {{ sessionId: string, path: string } | null} */
     let pendingReviewFocus = null;
 
+    /** @param {Scope} scope @param {string} prompt */
     function askAgent(scope, prompt) {
         const existing = Composer.Text() || "";
         Composer.SetText(existing.trim().length > 0 ? `${existing}\n\n${prompt}` : prompt);
@@ -31,12 +65,14 @@ function createActions(options) {
         Toast.Info("Prompt added to the composer", "Review it and press Enter to send.");
     }
 
+    /** @param {string} sessionId */
     function openPrPanel(sessionId) {
         Layout.OpenPanel("pr", { sessionId });
     }
 
     // Drops cached UI entries, editor slots and the line selection for data that is no
     // longer part of the loaded review (after every refresh).
+    /** @param {Scope} scope */
     function prune(scope) {
         const scopeKey = state.scopeKey(scope);
         const scopePrefix = `${scopeKey}\u0000`;
@@ -104,6 +140,7 @@ function createActions(options) {
         interaction.pruneSelection(scopeKey, paths);
     }
 
+    /** @param {Scope} scope */
     function refresh(scope) {
         void state
             .ensureReview(scope, true)
@@ -111,10 +148,18 @@ function createActions(options) {
             .catch(() => {});
     }
 
+    /**
+     * @param {Scope} scope
+     * @param {string} filePath
+     * @param {"LEFT" | "RIGHT"} side
+     * @param {number} line
+     * @param {number | null} [startLine]
+     * @param {"LEFT" | "RIGHT" | null} [startSide]
+     */
     function openInlineEditor(scope, filePath, side, line, startLine, startSide) {
         const rangeStart =
             startLine != null && line != null && startLine !== line ? Math.min(startLine, line) : null;
-        const rangeEnd = rangeStart != null ? Math.max(startLine, line) : line;
+        const rangeEnd = rangeStart != null && startLine != null ? Math.max(startLine, line) : line;
         const normalizedSide = side === "LEFT" ? "LEFT" : "RIGHT";
         const normalizedStartSide =
             rangeStart != null ? (startSide === "LEFT" || startSide === "RIGHT" ? startSide : normalizedSide) : null;
@@ -145,6 +190,7 @@ function createActions(options) {
         notify();
     }
 
+    /** @param {Scope} scope @param {PrSummary} pr */
     function submitInlineEditor(scope, pr) {
         const current = editors.inline();
         if (!current) return;
@@ -167,21 +213,25 @@ function createActions(options) {
         state.addDraft(draftKey, draft);
     }
 
+    /** @param {string} prDraftKey @param {string} id */
     function removeDraft(prDraftKey, id) {
         editors.deleteDraftEditor(prDraftKey, id);
         state.removeDraft(prDraftKey, id);
     }
 
+    /** @param {string} prDraftKey */
     function clearDrafts(prDraftKey) {
         editors.clearDraftEditors(prDraftKey);
         state.clearDrafts(prDraftKey);
     }
 
+    /** @param {any} result @param {string} [fallback] @returns {string} */
     function mutationError(result, fallback) {
         if (result && result.ok === false && result.error) return format.formatPrError(result.error);
         return fallback || "Request failed.";
     }
 
+    /** @param {Scope} scope @param {PrSummary} pr @param {ReviewThread} thread @returns {Promise<void>} */
     async function submitReply(scope, pr, thread) {
         const threadUi = uiState.threadUi(scope, thread);
         const root = thread.comments && thread.comments[0];
@@ -214,6 +264,7 @@ function createActions(options) {
         }
     }
 
+    /** @param {Scope} scope @param {PrSummary} pr @param {ReviewThread} thread @returns {Promise<void>} */
     async function toggleResolved(scope, pr, thread) {
         const threadUi = uiState.threadUi(scope, thread);
         if (threadUi.busy) return;
@@ -242,6 +293,7 @@ function createActions(options) {
         }
     }
 
+    /** @param {Scope} scope @param {PrSummary} pr @returns {Promise<void>} */
     async function submitConversationComment(scope, pr) {
         const convUi = uiState.conversationUi(scope);
         const body = editors.commentEditor.Text().trim();
@@ -270,6 +322,7 @@ function createActions(options) {
         }
     }
 
+    /** @param {Scope} scope @param {PrSummary} pr */
     function openReviewDialog(scope, pr) {
         reviewDialog.action = "COMMENT";
         reviewDialog.busy = false;
@@ -282,6 +335,7 @@ function createActions(options) {
         Dialog.Open("review");
     }
 
+    /** @returns {Promise<void>} */
     async function submitReview() {
         if (reviewDialog.busy) return;
         const scope = reviewDialog.scope;
@@ -358,12 +412,14 @@ function createActions(options) {
     // Opening the built-in Review panel wakes its plugin, which then provides `review.changes`.
     changesLive.Changed.Connect(applyPendingReviewFocus);
 
+    /** @param {string} sessionId @param {PrFile} file */
     function openInReview(sessionId, file) {
         pendingReviewFocus = { sessionId, path: file.path };
         Layout.OpenPanel("review:changes", { sessionId });
         applyPendingReviewFocus();
     }
 
+    /** @param {Scope} scope @param {string} path */
     function selectFile(scope, path) {
         editors.setInline(null);
         interaction.clearSelection();
@@ -377,6 +433,7 @@ function createActions(options) {
 
     // --- File review status ---------------------------------------------------------------------
 
+    /** @param {Scope} scope @param {PrSummary} pr @param {string} path @returns {string | null} */
     function fileStatusFor(scope, pr, path) {
         return fileReview.fileReviewStatusFromMap(
             fileReviewStore.Get(),
@@ -385,6 +442,7 @@ function createActions(options) {
         );
     }
 
+    /** @param {Scope} scope @param {PrSummary} pr @param {string} path @param {string | null} status */
     function setFileStatus(scope, pr, path, status) {
         const current = fileReviewStore.Get() || {};
         const scoped = fileReview.dropOtherFileReviewHeads(current, scope, pr);
@@ -393,6 +451,7 @@ function createActions(options) {
         notify();
     }
 
+    /** @param {Scope} scope @param {PrSummary} pr @param {string} path @param {string} anchorKey @returns {Promise<void>} */
     async function openFileStatusMenu(scope, pr, path, anchorKey) {
         const current = fileStatusFor(scope, pr, path);
         /** @type {MenuEntry[]} */

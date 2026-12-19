@@ -1,12 +1,17 @@
 // Agent prompt builders shared by the panel and thread cards.
 
+/** @typedef {import("./types").PrSummary} PrSummary */
+/** @typedef {import("./types").ReviewThread} ReviewThread */
+
 const { summarizeChecks } = require("./format");
 
+/** @param {PrSummary} pr @returns {string} */
 function branchText(pr) {
     const cross = pr.isCrossRepository ? " (from a fork)" : "";
     return `${pr.headRefName} → ${pr.baseRefName}${cross}`;
 }
 
+/** @param {PrSummary} pr @param {number} [unresolvedThreads] @returns {string[]} */
 function prFacts(pr, unresolvedThreads) {
     const checks = summarizeChecks(pr.checks);
     const lines = [
@@ -20,6 +25,7 @@ function prFacts(pr, unresolvedThreads) {
     return lines;
 }
 
+/** @param {PrSummary} pr @returns {string} */
 function ghHint(pr) {
     const repo = `${pr.owner}/${pr.repo}`;
     return [
@@ -28,6 +34,7 @@ function ghHint(pr) {
     ].join(" ");
 }
 
+/** @param {PrSummary} pr @param {number} [unresolvedThreads] @returns {string} */
 function buildReviewPrompt(pr, unresolvedThreads) {
     return [
         `Please review pull request #${pr.number}: "${pr.title}".`,
@@ -38,12 +45,14 @@ function buildReviewPrompt(pr, unresolvedThreads) {
     ].join("\n");
 }
 
+/** @param {string} text @param {number} [limit] @returns {string} */
 function truncate(text, limit = 2000) {
     const trimmed = text.trim();
     if (trimmed.length <= limit) return trimmed;
     return `${trimmed.slice(0, limit)}\n… (truncated)`;
 }
 
+/** @param {PrSummary} pr @param {ReviewThread} thread @returns {string} */
 function buildThreadPrompt(pr, thread) {
     const side = thread.side ? ` (${thread.side} side)` : "";
     const location = `${thread.path}:${thread.line ?? thread.originalLine ?? "?"}${side}`;

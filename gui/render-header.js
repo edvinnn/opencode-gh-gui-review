@@ -1,15 +1,31 @@
 // PR panel header: number, state, review decision badge, author/branch/size meta,
 // labels, reviewers, checks pill, and the ask-agent / submit-review actions.
 
+/** @typedef {import("./types").Scope} Scope */
+/** @typedef {import("./types").PrSummary} PrSummary */
+/** @typedef {import("./types").SummaryEntry} SummaryEntry */
+/** @typedef {import("./types").ReviewEntry} ReviewEntry */
+/** @typedef {import("./types").ReviewActionHandlers} ReviewActionHandlers */
+
 const ui = require("@opencode/ui");
 const format = require("./format");
 const { badge, reviewIcon, reviewerIcon, reviewerColor, checkTone, prStateTone } = require("./format-ui");
 
+/** @param {Record<string, any>} options */
 function createHeaderRenderer(options) {
     const state = options.state;
     const refresh = options.refresh;
     const System = options.System;
 
+    /**
+     * @param {View} view
+     * @param {Scope} scope
+     * @param {PrSummary} pr
+     * @param {SummaryEntry | undefined} entry
+     * @param {ReviewEntry | undefined} review
+     * @param {ReviewActionHandlers} actions
+     * @returns {UiNode[]}
+     */
     function renderHeader(view, scope, pr, entry, review, actions) {
         const checks = format.summarizeChecks(pr.checks);
         const decision = format.reviewDecisionLabel(pr.reviewDecision);
