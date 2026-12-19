@@ -76,3 +76,25 @@ describe("commentCountsForFile", () => {
     })
   })
 })
+
+describe("fileReviewProgress", () => {
+  const files = [{ path: "a.ts" }, { path: "b.ts" }, { path: "c.ts" }, { path: "d.ts" }]
+  const statuses: Record<string, string | null> = {
+    "a.ts": "approved",
+    "b.ts": "viewed",
+    "c.ts": "needs_more_attention",
+    "d.ts": null,
+  }
+
+  it("counts approved and viewed files as reviewed", () => {
+    expect(fileReview.fileReviewProgress(files, (path: string) => statuses[path])).toEqual({
+      reviewed: 2,
+      total: 4,
+    })
+  })
+
+  it("handles missing inputs", () => {
+    expect(fileReview.fileReviewProgress(undefined, () => "approved")).toEqual({ reviewed: 0, total: 0 })
+    expect(fileReview.fileReviewProgress(files, null)).toEqual({ reviewed: 0, total: 4 })
+  })
+})

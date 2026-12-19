@@ -102,20 +102,31 @@ function createPanelRenderer(options) {
             { id: "checks", label: "Checks", count: pr.checks.length },
             { id: "commits", label: "Commits", count: pr.commits.length },
         ];
-        const buttons = tabs.map((tab) => {
-            const active = activeTab === tab.id;
+        const items = tabs.map((tab) => {
             const showCount = tab.count > 0 || tab.id === "files";
-            return ui.button({
-                key: `ghr-tab-${tab.id}`,
-                text: showCount ? `${tab.label} ${tab.count}` : tab.label,
-                size: "small",
-                variant: active ? "neutral" : "ghost",
-                onPress: view.Handler(() => state.setActiveReviewTab(scope, tab.id)),
-            });
+            /** @type {UiTabItem} */
+            const item = { id: tab.id, label: tab.label };
+            if (showCount) item.badge = String(tab.count);
+            return item;
         });
         return ui.col({ w: "full" }, [
-            ui.row({ w: "full", gap: 2, px: 8, align: "center", wrap: false }, buttons),
-            ui.divider(),
+            ui.tabs({
+                key: "ghr-tabs",
+                w: "full",
+                px: 8,
+                pt: 4,
+                pb: 4,
+                items,
+                value: activeTab,
+                variant: "pill",
+                size: "small",
+                onChange: view.Handler((event) => {
+                    if (typeof event.value === "string" && tabs.some((tab) => tab.id === event.value)) {
+                        state.setActiveReviewTab(scope, event.value);
+                    }
+                }),
+            }),
+            ui.divider({ key: "ghr-tabs-divider" }),
         ]);
     }
 

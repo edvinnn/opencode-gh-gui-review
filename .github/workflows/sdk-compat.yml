@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: ["2.6.0", "latest"] # minimum supported, latest
+        sdk: ["2.6.4", "latest"] # minimum supported, latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -6,7 +6,7 @@ const ui = require("@opencode/ui");
 const format = require("./format");
 const prompts = require("./prompts");
 const { parsePatch, lineForSide, anchorForRow } = require("./diff");
-const { pill, avatar } = require("./format-ui");
+const { badge, avatar } = require("./format-ui");
 
 function createDiffRenderer(options) {
     const state = options.state;
@@ -23,85 +23,32 @@ function createDiffRenderer(options) {
         const root = thread.comments && thread.comments[0];
         const commentCount = thread.comments ? thread.comments.length : 0;
 
-        if (thread.isResolved && !threadUi.expanded) {
-            return ui.row(
-                {
-                    key: `thread-${thread.id}`,
-                    w: "full",
-                    gap: 6,
-                    align: "center",
-                    pad: 6,
-                    fill: "surface-1",
-                    border: "border-weak",
-                    borderWidth: 1,
-                    radius: 6,
-                },
-                [
-                    ui.icon("check", { size: 14, color: "status-success" }),
-                    ui.text(`Resolved thread · ${commentCount} ${commentCount === 1 ? "comment" : "comments"}`, {
-                        size: 12,
-                        color: "text-weak",
-                        truncate: true,
-                        shrink: true,
-                    }),
-                    ui.text(`@${root && root.author ? root.author.login : "ghost"}`, { size: 12, color: "text-weak" }),
-                    ui.spacer(),
-                    ui.button({
-                        text: "Show",
+        const children = [];
+        if (!thread.isResolved) {
+            const headChildren = [
+                ui.icon("comment", { size: 14, color: "icon-weak" }),
+                ui.text("Unresolved", { size: 12, weight: "medium", color: "text-strong" }),
+            ];
+            if (thread.isOutdated) headChildren.push(badge("Outdated"));
+            headChildren.push(
+                ui.text(`${commentCount} ${commentCount === 1 ? "comment" : "comments"}`, { size: 12, color: "text-weak" }),
+            );
+            headChildren.push(ui.spacer());
+            if (root && root.url) {
+                headChildren.push(
+                    ui.iconButton({
+                        key: `thread-open-${thread.id}`,
+                        icon: "arrow-up-right",
+                        label: "Open thread on GitHub",
+                        help: "Open on GitHub",
                         size: "small",
                         variant: "ghost",
-                        onPress: view.Handler(() => {
-                            threadUi.expanded = true;
-                            notify();
-                        }),
+                        onPress: view.Handler(() => System.OpenExternal(root.url)),
                     }),
-                ],
-            );
+                );
+            }
+            children.push(ui.row({ w: "full", gap: 6, align: "center" }, headChildren));
         }
-
-        const children = [];
-        const headChildren = [
-            ui.icon(thread.isResolved ? "check" : "comment", {
-                size: 14,
-                color: thread.isResolved ? "status-success" : "icon-weak",
-            }),
-            ui.text(thread.isResolved ? "Resolved" : "Unresolved", { size: 12, weight: "medium", color: "text-strong" }),
-        ];
-        if (thread.isOutdated) headChildren.push(pill("Outdated", undefined));
-        headChildren.push(
-            ui.text(`${commentCount} ${commentCount === 1 ? "comment" : "comments"}`, { size: 12, color: "text-weak" }),
-        );
-        headChildren.push(ui.spacer());
-        if (root && root.url) {
-            headChildren.push(
-                ui.iconButton({
-                    key: `thread-open-${thread.id}`,
-                    icon: "arrow-up-right",
-                    label: "Open thread on GitHub",
-                    help: "Open on GitHub",
-                    size: "small",
-                    variant: "ghost",
-                    onPress: view.Handler(() => System.OpenExternal(root.url)),
-                }),
-            );
-        }
-        if (thread.isResolved) {
-            headChildren.push(
-                ui.iconButton({
-                    key: `thread-collapse-${thread.id}`,
-                    icon: "chevron-down",
-                    label: "Collapse thread",
-                    help: "Collapse",
-                    size: "small",
-                    variant: "ghost",
-                    onPress: view.Handler(() => {
-                        threadUi.expanded = false;
-                        notify();
-                    }),
-                }),
-            );
-        }
-        children.push(ui.row({ w: "full", gap: 6, align: "center" }, headChildren));
 
         const comments = thread.comments || [];
         for (let index = 0; index < comments.length; index++) {
@@ -188,41 +135,87 @@ function createDiffRenderer(options) {
             );
         }
 
-        children.push(
-            ui.row({ w: "full", gap: 4, wrap: true }, [
-                ui.button({
-                    text: "Reply",
-                    icon: "comment",
+        const actionChildren = [
+            ui.button({
+                text: "Reply",
+                icon: "comment",
+                size: "small",
+                variant: "ghost",
+                disabled: !root || threadUi.busy != null,
+                onPress: view.Handler(() => {
+                    if (!threadUi.replying) editors.replyEditorFor(scope, thread.id);
+                    threadUi.replying = !threadUi.replying;
+                    threadUi.error = null;
+                    notify();
+                }),
+            }),
+            ui.button({
+                text: thread.isResolved ? "Unresolve" : "Resolve",
+                icon: thread.isResolved ? "arrow-undo-down" : "check",
+                size: "small",
+                variant: "ghost",
+                loading: threadUi.busy === "resolve",
+                disabled: threadUi.busy != null,
+                onPress: view.Handler(() => {
+                    void actions.toggleResolved(scope, pr, thread);
+                }),
+            }),
+            ui.button({
+                text: "Ask agent",
+                icon: "prompt",
+                size: "small",
+                variant: "ghost",
+                onPress: view.Handler(() => actions.askAgent(scope, prompts.buildThreadPrompt(pr, thread))),
+            }),
+        ];
+        if (thread.isResolved && root && root.url) {
+            actionChildren.push(
+                ui.iconButton({
+                    key: `thread-open-${thread.id}`,
+                    icon: "arrow-up-right",
+                    label: "Open thread on GitHub",
+                    help: "Open on GitHub",
                     size: "small",
                     variant: "ghost",
-                    disabled: !root || threadUi.busy != null,
-                    onPress: view.Handler(() => {
-                        if (!threadUi.replying) editors.replyEditorFor(scope, thread.id);
-                        threadUi.replying = !threadUi.replying;
-                        threadUi.error = null;
-                        notify();
-                    }),
+                    onPress: view.Handler(() => System.OpenExternal(root.url)),
                 }),
-                ui.button({
-                    text: thread.isResolved ? "Unresolve" : "Resolve",
-                    icon: thread.isResolved ? "arrow-undo-down" : "check",
-                    size: "small",
-                    variant: "ghost",
-                    loading: threadUi.busy === "resolve",
-                    disabled: threadUi.busy != null,
-                    onPress: view.Handler(() => {
-                        void actions.toggleResolved(scope, pr, thread);
-                    }),
-                }),
-                ui.button({
-                    text: "Ask agent",
-                    icon: "prompt",
-                    size: "small",
-                    variant: "ghost",
-                    onPress: view.Handler(() => actions.askAgent(scope, prompts.buildThreadPrompt(pr, thread))),
-                }),
-            ]),
-        );
+            );
+        }
+        children.push(ui.row({ w: "full", gap: 4, wrap: true }, actionChildren));
+
+        if (thread.isResolved) {
+            return ui.col(
+                {
+                    key: `thread-${thread.id}`,
+                    w: "full",
+                    fill: "surface-1",
+                    border: "border-weak",
+                    borderWidth: 1,
+                    radius: 6,
+                    pad: 8,
+                    gap: 4,
+                },
+                [
+                    ui.collapsible(
+                        {
+                            key: `thread-toggle-${thread.id}`,
+                            w: "full",
+                            title: `Resolved thread · @${root && root.author ? root.author.login : "ghost"} · ${commentCount} ${commentCount === 1 ? "comment" : "comments"}`,
+                            icon: "check",
+                            badge: thread.isOutdated ? "Outdated" : undefined,
+                            open: Boolean(threadUi.expanded),
+                            ghost: true,
+                            size: "small",
+                            onToggle: view.Handler((event) => {
+                                threadUi.expanded = Boolean(event.open);
+                                notify();
+                            }),
+                        },
+                        [ui.col({ w: "full", gap: 6 }, children)],
+                    ),
+                ],
+            );
+        }
 
         return ui.col(
             {
@@ -651,14 +644,29 @@ function createDiffRenderer(options) {
 
         const outdatedVisible = outdated.filter(visible);
         if (outdatedVisible.length > 0) {
-            const outdatedChildren = [
-                ui.row({ gap: 6, align: "center" }, [
-                    ui.icon("clock", { size: 14, color: "icon-weak" }),
-                    ui.text(`Outdated threads (${outdatedVisible.length})`, { size: 12, weight: "medium", color: "text-weak" }),
-                ]),
-            ];
+            const fileUi = uiState.fileUi(scope);
+            const outdatedOpen = fileUi.outdatedOpenByPath.get(file.path) !== false;
+            const outdatedChildren = [];
             for (const thread of outdatedVisible) outdatedChildren.push(renderThreadCard(view, scope, pr, thread));
-            children.push(ui.col({ key: "ghr-outdated", w: outdatedMaxW, pad: 12, gap: 6 }, outdatedChildren));
+            children.push(
+                ui.col({ key: "ghr-outdated", w: outdatedMaxW, pad: 12, gap: 6 }, [
+                    ui.collapsible(
+                        {
+                            key: "ghr-outdated-toggle",
+                            w: "full",
+                            title: `Outdated threads (${outdatedVisible.length})`,
+                            icon: "clock",
+                            open: outdatedOpen,
+                            ghost: true,
+                            onToggle: view.Handler((event) => {
+                                fileUi.outdatedOpenByPath.set(file.path, Boolean(event.open));
+                                notify();
+                            }),
+                        },
+                        [ui.col({ w: "full", gap: 6 }, outdatedChildren)],
+                    ),
+                ]),
+            );
         }
 
         return ui.col(

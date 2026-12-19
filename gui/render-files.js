@@ -96,6 +96,7 @@ function createFilesRenderer(options) {
               )
             : [];
         const resolvedCount = threads.filter((thread) => thread.isResolved).length;
+        const reviewProgress = fileReview.fileReviewProgress(files, (path) => actions.fileStatusFor(scope, pr, path));
         const sidebarVisible = mobile ? viewState.mobileList : viewState.sidebarOpen;
 
         const rootChildren = [];
@@ -111,8 +112,33 @@ function createFilesRenderer(options) {
                         size: "small",
                     }),
                 ]),
-                ui.divider(),
             ];
+            if (files.length > 0) {
+                const complete = reviewProgress.reviewed === reviewProgress.total;
+                sidebarChildren.push(
+                    ui.col({ key: "ghr-file-progress", w: "full", px: 8, pb: 6, gap: 4 }, [
+                        ui.row({ w: "full", gap: 6, align: "center" }, [
+                            ui.text("Review progress", { size: 11, color: "text-weak" }),
+                            ui.spacer(),
+                            ui.text(`${reviewProgress.reviewed} / ${reviewProgress.total}`, {
+                                size: 11,
+                                color: "text-weak",
+                                tabular: true,
+                            }),
+                        ]),
+                        ui.progressBar({
+                            key: "ghr-file-progress-bar",
+                            w: "full",
+                            value: reviewProgress.reviewed,
+                            max: Math.max(1, reviewProgress.total),
+                            tone: complete ? "success" : "accent",
+                            height: 4,
+                            label: `Reviewed ${reviewProgress.reviewed} of ${reviewProgress.total} files`,
+                        }),
+                    ]),
+                );
+            }
+            sidebarChildren.push(ui.divider());
             if (filtered.length === 0) {
                 sidebarChildren.push(
                     ui.text(

@@ -15,6 +15,12 @@ function clientFailure(error) {
 function createState(options) {
     const rpc = options.rpc;
     const notify = options.notify || (() => {});
+    const onDraftsChanged =
+        typeof options.onDraftsChanged === "function" ? options.onDraftsChanged : null;
+
+    function draftsChanged(immediate) {
+        if (onDraftsChanged) onDraftsChanged(Boolean(immediate));
+    }
 
     const summaries = new Map();
     const summaryInflight = new Map();
@@ -270,6 +276,7 @@ function createState(options) {
 
     function addDraft(key, draft) {
         drafts.set(key, [...(drafts.get(key) || []), draft]);
+        draftsChanged(true);
         notify();
     }
 
@@ -284,7 +291,8 @@ function createState(options) {
         });
         if (!changed) return;
         drafts.set(key, next);
-        // Deliberately quiet: called from an editor's Changed signal on every keystroke.
+        draftsChanged(false);
+        // Deliberately quiet for renders: called from an editor's Changed signal on every keystroke.
     }
 
     function removeDraft(key, id) {
@@ -294,16 +302,49 @@ function createState(options) {
         if (next.length === list.length) return;
         if (next.length === 0) drafts.delete(key);
         else drafts.set(key, next);
+        draftsChanged(true);
         notify();
     }
 
     function clearDrafts(key) {
         if (!drafts.delete(key)) return;
+        draftsChanged(true);
         notify();
     }
 
     function draftKeys() {
         return Array.from(drafts.keys());
+    }
+
+    /** @returns {Record<string, any[]>} */
+    function draftEntriesSnapshot() {
+        /** @type {Record<string, any[]>} */
+        const entries = {};
+        for (const [key, list] of drafts.entries()) {
+            entries[key] = list.map((draft) => ({ ...draft }));
+        }
+        return entries;
+    }
+
+    /** Merges restored drafts by id, preserving any drafts created before loading finished. */
+    function restoreDrafts(entries) {
+        if (!entries || typeof entries !== "object") return false;
+        let changed = false;
+        for (const [key, list] of Object.entries(entries)) {
+            if (typeof key !== "string" || !key || !Array.isArray(list)) continue;
+            const existing = drafts.get(key) || [];
+            const ids = new Set(existing.map((draft) => draft.id));
+            const merged = existing.slice();
+            for (const draft of list) {
+                if (!draft || typeof draft !== "object" || typeof draft.id !== "string" || !draft.id) continue;
+                if (ids.has(draft.id)) continue;
+                merged.push({ ...draft });
+                ids.add(draft.id);
+                changed = true;
+            }
+            if (merged.length !== existing.length) drafts.set(key, merged);
+        }
+        return changed;
     }
 
     return {
@@ -322,6 +363,8 @@ function createState(options) {
         ensureReview,
         draftsFor,
         draftKeys,
+        draftEntriesSnapshot,
+        restoreDrafts,
         addDraft,
         updateDraft,
         removeDraft,

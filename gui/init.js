@@ -1,5 +1,5 @@
 // GitHub pull request review panel, composer pill, command, menu row and review dialog.
-// Runs in the OpenCode Desktop window half (Psychoscript contract 1.21).
+// Runs in the OpenCode Desktop window half (Psychoscript contract 1.22).
 //
 // This file is the composition root: it acquires the host services, builds the shared
 // state/editors/interaction/actions wiring, creates the renderers and registers the
@@ -13,6 +13,7 @@ const { createUiState } = require("./ui-state");
 const { createEditors } = require("./editors");
 const { createInteraction } = require("./interaction");
 const { createActions } = require("./actions");
+const { createDraftStorage } = require("./draft-storage");
 const { createTimeFormatter } = require("./format-ui");
 const { createHeaderRenderer } = require("./render-header");
 const { createDiffRenderer } = require("./render-diff");
@@ -36,6 +37,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const Popover = ctx.GetService("Popover");
     const Menu = ctx.GetService("Menu");
     const Store = ctx.GetService("Store");
+    const App = ctx.GetService("App");
 
     const changed = ctx.CreateSignal();
     const changesLive = Contracts.Use("review.changes");
@@ -77,7 +79,26 @@ module.exports = plugin.defineWindow((ctx) => {
         return body;
     }
 
-    const state = createState({ rpc: callRpc, notify });
+    /** @type {(immediate?: boolean) => void} */
+    let persistDrafts = () => {};
+    const state = createState({ rpc: callRpc, notify, onDraftsChanged: (immediate) => persistDrafts(immediate) });
+    const draftStorage = createDraftStorage({
+        App,
+        snapshot: () => state.draftEntriesSnapshot(),
+        onLoad: (entries) => {
+            if (state.restoreDrafts(entries)) notify();
+        },
+    });
+    persistDrafts = (immediate) => {
+        if (immediate) void draftStorage.flush();
+        else draftStorage.schedule();
+    };
+    task.defer(() => {
+        void draftStorage.load();
+    });
+    ctx.Disposing.Connect(() => {
+        draftStorage.dispose();
+    });
     const uiState = createUiState({ state });
     // The fixed editors (fileFilter, commentEditor, summaryEditor) are created in that
     // order so each keeps rebinding to the same host slot across plugin reloads.
@@ -241,6 +262,31 @@ module.exports = plugin.defineWindow((ctx) => {
             const routed = Sessions.Routed();
             const target = sessionId || (routed ? routed.id : null);
             if (target) actions.openPrPanel(target);
+        },
+    });
+
+    ctx.AddMenuItem({
+        menu: "session.row",
+        id: "open",
+        title: "Pull request",
+        icon: "github",
+        order: 20,
+        when: (sessionId) => Boolean(Sessions.Get(sessionId)),
+        run: (sessionId) => {
+            if (sessionId) actions.openPrPanel(sessionId);
+        },
+    });
+
+    ctx.AddMenuItem({
+        menu: "composer.add",
+        id: "open-review",
+        title: "Open pull request review",
+        icon: "github",
+        order: 20,
+        when: () => Boolean(Sessions.Routed()),
+        run: () => {
+            const routed = Sessions.Routed();
+            if (routed) actions.openPrPanel(routed.id);
         },
     });
 
