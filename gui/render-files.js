@@ -12,6 +12,7 @@
 const ui = require("@opencode/ui");
 const format = require("./format");
 const fileReview = require("./file-review");
+const reviewTab = require("./review-tab");
 const { basename, dirname, fileStatusColor, renderErrorBlock } = require("./format-ui");
 
 /** @type {PrFile[]} */
@@ -366,10 +367,11 @@ function createFilesRenderer(options) {
             toolbarChildren.push(
                 ui.button({
                     key: "ghr-open-in-review",
-                    text: "Open in Review tab",
+                    text: reviewTab.REVIEW_TAB_LABEL,
                     icon: "review",
                     size: "small",
                     variant: "ghost",
+                    help: reviewTab.REVIEW_TAB_HELP,
                     disabled: current.status === "removed",
                     onPress: view.Handler(() => actions.openInReview(props.sessionId, current)),
                 }),

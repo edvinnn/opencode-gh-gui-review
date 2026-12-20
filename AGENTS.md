@@ -49,4 +49,4 @@ Load the skill for the task at hand rather than keeping mission-specific steps i
 
 - The server runs `gh` from `session.directory`, and only detects the PR for the current branch (`gh pr view`). A session must be in a git worktree checked out on the PR branch.
 - GitHub writes are real: conversation comments, replies, resolve/unresolve, per-file review statuses, and review submissions mutate GitHub. Use a throwaway test PR and clean up; do not modify the existing test PR #22 unless explicitly intended.
-- Host limitations (web/Rune persistence and the built-in "Open in Review tab" scope) are documented in the README and the relevant skills above.
+- Host limitations (web/Rune persistence and the built-in Review tab opened by "Open in Review tab" defaulting to the uncommitted Git changes scope, with no `review.changes` scope setter) are documented in the README and the relevant skills above.
