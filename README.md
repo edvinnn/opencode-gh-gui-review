@@ -34,13 +34,13 @@ A local GUI plugin for OpenCode Desktop that adds a full GitHub pull request rev
 
 ## Install in OpenCode
 
-OpenCode reads GUI plugin entries from your **global** `opencode.jsonc` (usually `~/.config/opencode/opencode.jsonc`) — both Desktop and the CLI/web server use the same config. Add the absolute path of this directory to the `plugins` array, preserving your other settings. Replace `/absolute/path/to/opencode-gh-gui-review` below with the path where you cloned or placed this repository:
+OpenCode Desktop reads GUI plugin entries from your **global** `opencode.jsonc` (usually `~/.config/opencode/opencode.jsonc`). Add a relative path to the `plugins` array, preserving your other settings. The plugin directory must be named `opencode-gh-gui-review`, so use the example below unchanged:
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
-    "/absolute/path/to/opencode-gh-gui-review"
+    "opencode-gh-gui-review"
   ]
 }
 ```
@@ -57,25 +57,23 @@ For published or Git-hosted copies, `opencode plugin add <package-or-git-source>
 
 OpenCode Desktop loads GUI plugins from its own local sidecar server and its global config. When Desktop runs on Windows and the session is hosted by an OpenCode server inside WSL, configure the plugin in **both** global configs:
 
-1. **Windows (Desktop's local server)** — `C:\Users\<you>\.config\opencode\opencode.jsonc`, using a path the Windows server can read. Either clone the repository on Windows, or point to the WSL copy through `\\wsl.localhost\<Distro>\...`. Remember to escape every backslash in JSON:
+1. **Windows (Desktop's local server)** — `C:\Users\<you>\.config\opencode\opencode.jsonc`, using a path the Windows server can read. Point to the WSL copy using a single-backslash path; JSON treats backslashes literally in double-quoted strings:
 
    ```jsonc
    {
      "$schema": "https://opencode.ai/config.json",
      "plugins": [
-       "\\\\wsl.localhost\\Ubuntu\\home\\<user>\\projects\\opencode-gh-gui-review"
+       "\\wsl.localhost\Ubuntu\home\<user>\projects\opencode-gh-gui-review"
      ]
    }
    ```
 
-   A single-backslash path like `"\\wsl.localhost\Ubuntu\..."` is invalid JSON and makes OpenCode reject the whole config file.
-
-2. **WSL server (the session's server)** — `~/.config/opencode/opencode.jsonc` inside WSL, with the normal Linux path:
+2. **WSL server (the session's server)** — `~/.config/opencode/opencode.jsonc` inside WSL. You can skip this on Linux because the Windows config is used for both halves of the connection:
 
    ```jsonc
    {
      "$schema": "https://opencode.ai/config.json",
-     "plugins": ["/home/<user>/projects/opencode-gh-gui-review"]
+     "plugins": ["C:\\Users\\<user>\\projects\\opencode-gh-gui-review"]
    }
    ```
 
