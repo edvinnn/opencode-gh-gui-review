@@ -1,11 +1,18 @@
 import { spawn } from "node:child_process"
+import { accessSync, constants, statSync } from "node:fs"
 import type { PrError } from "../rpc"
+
+export type CwdErrorReason = "missing" | "not-directory" | "unreadable"
 
 export interface GhResult {
   stdout: string
   stderr: string
   exitCode: number | null
   spawnError?: string
+  spawnErrorSyscall?: string
+  spawnErrorPath?: string
+  cwd?: string
+  cwdError?: CwdErrorReason
   timedOut?: boolean
   aborted?: boolean
 }
@@ -24,10 +31,91 @@ export interface GhRunner {
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 const DEFAULT_TIMEOUT_MS = 60_000
 
+/** Checks that a session directory exists, is a directory, and is accessible. */
+export function validateCwd(cwd: string): CwdErrorReason | null {
+  let stats
+  try {
+    stats = statSync(cwd)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === "ENOENT") return "missing"
+    if (code === "ENOTDIR") return "not-directory"
+    return "unreadable"
+  }
+  if (!stats.isDirectory()) return "not-directory"
+  try {
+    accessSync(cwd, constants.R_OK | constants.X_OK)
+  } catch {
+    return "unreadable"
+  }
+  return null
+}
+
+function cwdErrno(reason: CwdErrorReason): string {
+  switch (reason) {
+    case "missing":
+      return "ENOENT"
+    case "not-directory":
+      return "ENOTDIR"
+    case "unreadable":
+      return "EACCES"
+  }
+}
+
+function spawnFailureResult(
+  error: unknown,
+  cwd: string,
+  base?: Pick<GhResult, "stdout" | "stderr">,
+): GhResult {
+  const errno = error as (NodeJS.ErrnoException & { syscall?: unknown; path?: unknown }) | null
+  const spawnError =
+    errno && typeof errno.code === "string"
+      ? errno.code
+      : error instanceof Error
+        ? error.message
+        : String(error)
+  const spawnErrorSyscall = errno && typeof errno.syscall === "string" ? errno.syscall : undefined
+  const spawnErrorPath = errno && typeof errno.path === "string" ? errno.path : undefined
+  const result: GhResult = {
+    stdout: base?.stdout ?? "",
+    stderr: base?.stderr ?? "",
+    exitCode: null,
+    spawnError,
+    cwd,
+    ...(spawnErrorSyscall ? { spawnErrorSyscall } : {}),
+    ...(spawnErrorPath ? { spawnErrorPath } : {}),
+  }
+  if (
+    spawnError === "ENOENT" ||
+    spawnError === "EACCES" ||
+    spawnError === "EPERM" ||
+    spawnError === "ENOTDIR"
+  ) {
+    const cwdError = validateCwd(cwd)
+    if (cwdError) result.cwdError = cwdError
+  }
+  return result
+}
+
 /** Runs the real `gh` binary for the current process. */
 export const nodeGhRunner: GhRunner = {
   run(args, options) {
     return new Promise<GhResult>((resolve) => {
+      const cwdError = validateCwd(options.cwd)
+      if (cwdError) {
+        resolve({
+          stdout: "",
+          stderr: "",
+          exitCode: null,
+          spawnError: cwdErrno(cwdError),
+          spawnErrorSyscall: "chdir",
+          spawnErrorPath: options.cwd,
+          cwd: options.cwd,
+          cwdError,
+        })
+        return
+      }
+
       let child: ReturnType<typeof spawn>
       try {
         child = spawn("gh", args, {
@@ -36,12 +124,7 @@ export const nodeGhRunner: GhRunner = {
           windowsHide: true,
         })
       } catch (error) {
-        resolve({
-          stdout: "",
-          stderr: "",
-          exitCode: null,
-          spawnError: error instanceof Error ? (error as NodeJS.ErrnoException).code ?? error.message : String(error),
-        })
+        resolve(spawnFailureResult(error, options.cwd))
         return
       }
 
@@ -97,12 +180,7 @@ export const nodeGhRunner: GhRunner = {
         if (stderr.length > MAX_OUTPUT_BYTES) stderr = stderr.slice(0, MAX_OUTPUT_BYTES)
       })
       child.on("error", (error) => {
-        finish({
-          stdout,
-          stderr,
-          exitCode: null,
-          spawnError: (error as NodeJS.ErrnoException).code ?? error.message,
-        })
+        finish(spawnFailureResult(error, options.cwd, { stdout, stderr }))
       })
       child.on("close", (code) => {
         finish({
@@ -199,7 +277,51 @@ function apiErrorDetail(stdout: string): string | null {
   }
 }
 
+function cwdFailureReason(result: GhResult): CwdErrorReason | null {
+  if (result.cwdError) return result.cwdError
+  if (!result.spawnError) return null
+  const syscall = result.spawnErrorSyscall?.toLowerCase() ?? ""
+  const isCwdFailure =
+    syscall.startsWith("chdir") ||
+    Boolean(result.spawnErrorPath && result.cwd && result.spawnErrorPath === result.cwd)
+  if (!isCwdFailure) return null
+  if (result.spawnError === "ENOTDIR") return "not-directory"
+  if (result.spawnError === "EACCES" || result.spawnError === "EPERM") return "unreadable"
+  return "missing"
+}
+
+function cwdFailureError(reason: CwdErrorReason, cwd?: string): GhCommandError {
+  const suffix = cwd ? `: ${cwd}` : "."
+  switch (reason) {
+    case "missing":
+      return new GhCommandError(
+        "invalid-directory",
+        `The session directory does not exist${suffix}`,
+        "Open the session from an existing directory, or recreate it, then refresh.",
+      )
+    case "not-directory":
+      return new GhCommandError(
+        "invalid-directory",
+        `The session directory is not a directory${suffix}`,
+        "Open the session from a directory path instead of a file, then refresh.",
+      )
+    case "unreadable":
+      return new GhCommandError(
+        "invalid-directory",
+        `The session directory is not readable by the OpenCode server${suffix}`,
+        "Check the directory's permissions and that the OpenCode server can access it, then refresh.",
+      )
+  }
+}
+
 function classifyFailure(result: GhResult): GhCommandError {
+  const cwdFailure = cwdFailureReason(result)
+  if (cwdFailure) {
+    const cwd =
+      result.cwd ??
+      (result.spawnErrorSyscall?.toLowerCase().startsWith("chdir") ? result.spawnErrorPath : undefined)
+    return cwdFailureError(cwdFailure, cwd)
+  }
   if (result.spawnError === "ENOENT" || result.spawnError === "EACCES") {
     return new GhCommandError(
       "gh-missing",

@@ -133,7 +133,17 @@ export const PrReviewSchema = z.object({
 export type PrReview = z.infer<typeof PrReviewSchema>
 
 export const PrErrorSchema = z.object({
-  code: z.enum(["gh-missing", "unauthenticated", "not-git", "no-pr", "not-found", "timeout", "api", "unknown"]),
+  code: z.enum([
+    "gh-missing",
+    "unauthenticated",
+    "invalid-directory",
+    "not-git",
+    "no-pr",
+    "not-found",
+    "timeout",
+    "api",
+    "unknown",
+  ]),
   message: z.string(),
   hint: z.string().nullable(),
 })

@@ -154,7 +154,7 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 
 ## Notes and limitations
 
-- The plugin runs `gh` on the server side in the session directory (`session.directory`). It requires `gh` to be available in the environment where OpenCode's server runs.
+- The plugin runs `gh` on the server side in the session directory (`session.directory`). It requires `gh` to be available in the environment where OpenCode's server runs. If the session directory is missing, not a directory, or unreadable by the server, RPC calls return an `invalid-directory` error with a directory-specific hint instead of a misleading `gh-missing` error.
 - On Desktop, draft inline comment text is persisted in the plugin's confined data directory (`drafts.json`, reloaded on startup) so unsubmitted drafts survive window/plugin reloads and app restarts. The file is plaintext; drafts are removed after submission or when cleared. If two windows edit drafts concurrently, the last write wins. In the web/Rune host, `App.ReadDataFileAsync` / `App.WriteDataFileAsync` are `@platform desktop`, so draft persistence does not work and drafts vanish on reload; per-file review statuses may also reset on reload even though localStorage holds the persisted `Store.Value`.
 - Loaded PR files, threads, and conversation data are cached per server and session directory while the plugin stays loaded, so switching side-panel tabs shows the previous data immediately; stale data refreshes in the background and Refresh always reloads.
 - The diff view is a custom `ui.*` rendering of GitHub's plain-text patch (no syntax highlighting). This preserves inline line-anchored review threads and the hover `+` draft flow, which the native `ui.diffView` does not expose for custom PR patches.
@@ -169,7 +169,7 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 
 - `src/index.ts` — server part (`Plugin.define` id `gh-review`); registers the typed RPC contract with `ctx.rpc.register`.
 - `src/rpc.ts` — shared Zod schemas and RPC definition (`GhReviewRpc`, id `gh-review`) used by server and tests.
-- `src/server/gh.ts` — runs the `gh` binary with timeouts/abort support and classifies failures (`gh-missing`, `unauthenticated`, `not-git`, `no-pr`, etc.).
+- `src/server/gh.ts` — runs the `gh` binary with timeouts/abort support, validates the session directory, and classifies failures (`gh-missing`, `unauthenticated`, `invalid-directory`, `not-git`, `no-pr`, etc.).
 - `src/server/github.ts` — GitHub service: `gh pr view`, REST (`gh api`) for files/comments/reviews, GraphQL for review threads, and mutations (create review, reply, resolve/unresolve, conversation comment). The runner is injectable for tests.
 - `gui/plugin.toml` — Psychoscript GUI manifest (`id = "gh-review"`, contract `1.22`, `capabilities = ["server-rpc"]`).
 - `gui/init.js` — GUI window half (`plugin.defineWindow`) and composition root: host services, RPC bridge, shared wiring, and the plugin contributions (panel, command, side-panel menu row, composer pill, review dialog).
