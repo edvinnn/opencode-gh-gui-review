@@ -75,7 +75,7 @@ Exercise reads first, then writes only on a throwaway PR.
 - **Review dialog:** open **Submit review** / **Submit review (N drafts)**. Verify action select (`Comment`, `Approve`, `Request changes`), optional summary field, draft list and **Remove**. Submitting writes a real GitHub review.
 - **Conversation:** PR description, review events, issue comments; posting a conversation comment; replying to a thread; resolve/unresolve. **Ask agent about this comment** and thread **Ask agent** insert a prompt into the composer without sending it.
 - **Checks/Commits:** verify rows and external links. **Ask agent to review** inserts a prompt into the composer without sending it.
-- **Open local changes:** opens the built-in Review panel on its **Git changes** (uncommitted) scope and shows a toast hint about the local scope. The `review.changes` contract has no scope setter, so on a clean worktree with only committed PR branch changes the panel shows "No changed files" until you switch its scope to **Branch changes** in the panel; use the plugin's **Files** tab for the GitHub PR diff and review threads.
+- **Open in Review tab:** opens the built-in Review panel on its **Git changes** (uncommitted) scope and shows a one-time toast hint about the default scope. The `review.changes` contract has no scope setter, so on a clean worktree with only committed PR branch changes the panel shows "No changed files" until you switch its scope to **Branch changes** in the panel; use the plugin's **Files** tab for the GitHub PR diff and review threads.
 - **Persistence checks:** do not judge reload persistence from the web UI alone; see the `gh-review-persistence-verify` skill for expected web/Rune vs Desktop behavior.
 
 ### Safety for write actions

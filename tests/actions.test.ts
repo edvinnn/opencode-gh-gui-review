@@ -128,8 +128,8 @@ describe("openInReview", () => {
       ["focus", "ses_1", "src/a.ts"],
       [
         "toast",
-        "Opened local changes in Review",
-        "The built-in Review tab shows Git changes by default. Switch its scope there for branch changes, or use this panel's Files tab for the PR diff.",
+        "Opened built-in Review tab",
+        "The built-in Review tab shows Git changes by default. Switch its scope to branch changes to view the PR diff in this view.",
       ],
     ])
   })
@@ -141,8 +141,8 @@ describe("openInReview", () => {
       ["open", "review:changes", { sessionId: "ses_1" }],
       [
         "toast",
-        "Opened local changes in Review",
-        "The built-in Review tab shows Git changes by default. Switch its scope there for branch changes, or use this panel's Files tab for the PR diff.",
+        "Opened built-in Review tab",
+        "The built-in Review tab shows Git changes by default. Switch its scope to branch changes to view the PR diff in this view.",
       ],
     ])
     f.activate()

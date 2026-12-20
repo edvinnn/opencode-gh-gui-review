@@ -2,15 +2,15 @@
 //
 // The built-in Review plugin's `review.changes` contract exposes read/focus/open methods
 // but no scope setter. The Review tab opens on its Git changes (uncommitted) scope by
-// default, so label the action and explain the scope instead of implying it shows the
-// committed PR diff.
+// default, so the help text and one-time hint explain the scope and how to view branch
+// changes.
 
-const REVIEW_TAB_LABEL = "Open local changes";
+const REVIEW_TAB_LABEL = "Open in Review tab";
 const REVIEW_TAB_HELP =
-    "Open the built-in Review tab on local Git changes. Switch its scope there for branch changes, or use this panel's Files tab for the PR diff.";
-const REVIEW_TAB_HINT_TITLE = "Opened local changes in Review";
+    "Open the built-in Review tab to instead post comments to the agent in this session instead of comments to the PR.";
+const REVIEW_TAB_HINT_TITLE = "Opened built-in Review tab";
 const REVIEW_TAB_HINT_BODY =
-    "The built-in Review tab shows Git changes by default. Switch its scope there for branch changes, or use this panel's Files tab for the PR diff.";
+    "The built-in Review tab shows Git changes by default. Switch its scope to branch changes to view the PR diff in this view.";
 
 module.exports = {
     REVIEW_TAB_LABEL,
