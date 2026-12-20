@@ -12,7 +12,7 @@ Use this when you want a fast, browser-free check that the plugin is loaded and 
 - `gh` is installed and authenticated (`gh auth status`) in the server environment.
 - The target directory is an absolute path to a git worktree checked out on a branch with an open PR; the server runs `gh` in that directory.
 - The plugin is loaded in the global `~/.config/opencode/opencode.jsonc`. Confirm with `opencode plugin list` (`gh-review local <absolute-path>`), `opencode plugin list --builtin`, or `opencode debug config`. If it is not loaded, follow the config-loading steps in `gh-review-browser-test` (browser approval is only needed for the GUI, not for server RPC calls).
-- The background server is running (`opencode serve --service`; `127.0.0.1:49374` in this sandbox). Restart it with `systemctl --user restart opencode` if you changed server/config files; never use `opencode service restart`.
+- Ensure the OpenCode server is running. Restart it after config or `src/` changes if needed (see `gh-review-browser-test` section 1 for sandbox service details).
 
 ## Read-only RPC calls
 

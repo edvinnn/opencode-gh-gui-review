@@ -32,7 +32,7 @@ A local GUI plugin for OpenCode Desktop that adds a full GitHub pull request rev
   - Comments, replies, resolving threads, and submitting reviews write to GitHub as the `gh` user, so the token needs the relevant `repo` permissions.
 - Node.js + npm for tests and type checking only. The GUI plugin itself is plain CommonJS JavaScript and has **no build step**.
 
-## Install in OpenCode Desktop
+## Install in OpenCode
 
 OpenCode reads GUI plugin entries from your **global** `opencode.jsonc` (usually `~/.config/opencode/opencode.jsonc`) — both Desktop and the CLI/web server use the same config. Add the absolute path of this directory to the `plugins` array, preserving your other settings. Replace `/absolute/path/to/opencode-gh-gui-review` below with the path where you cloned or placed this repository:
 
@@ -45,11 +45,11 @@ OpenCode reads GUI plugin entries from your **global** `opencode.jsonc` (usually
 }
 ```
 
-The repository's `package.json` exports `./gui-experimental` as `./gui/plugin.toml`; Desktop loads the Psychoscript GUI from `gui/` and the server part from `src/index.ts`.
+The repository's `package.json` exports `./gui-experimental` as `./gui/plugin.toml`; OpenCode loads the Psychoscript GUI from `gui/` and the server part from `src/index.ts`.
 
 The first time the plugin loads, OpenCode asks you to **Enable plugin "GitHub Pull Request Review"**. It lists the `server-rpc` capability — needed for the GUI to call this plugin's server RPC methods — and waits for approval before running. The approval is tied to the plugin files' SHA-256, so editing files later asks again (except in `--plugin-dir` Desktop dev runs). In the Rune web UI the trust entry is stored in localStorage (`rune.plugin_trust:srv:...`).
 
-Then check **Settings → Extensions → Plugins**: `gh-review` should appear with its state and capabilities. If it is not listed, make sure the global config file is the one Desktop's local server reads and that `gui/plugin.toml` exists.
+On Desktop, check **Settings → Extensions → Plugins** for `gh-review` state and capabilities (see [Desktop-only development commands](#desktop-only-development-commands)); in CLI/web environments check `opencode plugin list` (see [OpenCode 2.6.6 web/CLI workflow](#opencode-266-webcli-workflow)). If it is not listed, make sure the global config file is the one the server reads and that `gui/plugin.toml` exists.
 
 For published or Git-hosted copies, `opencode plugin add <package-or-git-source>` works too; this local private repository is normally configured by path.
 
@@ -83,7 +83,7 @@ The panel and composer pill call the session's server through `Server.RpcAsync` 
 
 ## Development and testing
 
-There is no Vite/SolidJS build anymore: the GUI is plain CommonJS `.js` under `gui/` plus `gui/plugin.toml`.
+There is no Vite/SolidJS build: the GUI is plain CommonJS `.js` under `gui/` plus `gui/plugin.toml`.
 
 ```sh
 npm install        # only if node_modules is missing
@@ -101,7 +101,7 @@ For repository agent instructions and task-specific workflows, see [`AGENTS.md`]
 
 In environments without OpenCode Desktop (for example an OpenCode 2.6.6 CLI/web sandbox), use `opencode serve` (the background service on `127.0.0.1:49374` in this sandbox) and the Rune web UI:
 
-1. Add the repo's absolute path to the `plugins` array in the global `~/.config/opencode/opencode.jsonc` as shown in [Install](#install-in-opencode-desktop). The server/config watcher picks it up, or reload the page. `opencode plugin list` should show `gh-review local <path>`.
+1. Add the repo's absolute path to the `plugins` array in the global `~/.config/opencode/opencode.jsonc` as shown in [Install in OpenCode](#install-in-opencode). The server/config watcher picks it up, or reload the page. `opencode plugin list` should show `gh-review local <path>`.
 2. Get a one-time browser connect link with `opencode pair` (valid for about 5 minutes) and open it in the browse tool. `opencode-desktop` is not available in this environment.
 3. On first load, click **Enable** in the **Enable plugin "GitHub Pull Request Review"?** dialog. The Rune UI is drawn on a `<canvas>` with a transparent accessibility DOM, so click buttons by their bounding-rect center coordinates rather than by DOM ref; see the skill for canvas interaction details.
 4. `opencode plugin list --builtin`, `opencode debug config`, and `opencode serve` are useful diagnostics. RPC smoke tests work without a browser (the `{"input": ...}` wrapper is required):
@@ -112,7 +112,7 @@ In environments without OpenCode Desktop (for example an OpenCode 2.6.6 CLI/web 
 
 5. The session directory must be a worktree checked out on the PR branch, because the server runs `gh` in `session.directory`. Selecting a project alone does not create an active session; create a session in the worktree before expecting the composer PR pill.
 
-Web-host limitations: `App.ReadDataFileAsync` / `App.WriteDataFileAsync` are annotated `@platform desktop` in the 2.6.4 SDK (contract 1.22), so `drafts.json` persistence does not work in the web host (no draft file appears; drafts vanish on reload). Per-file review statuses may also reset on reload in web even though localStorage has the persisted `Store.Value`. Do not assume reload persistence passes in web mode; verify persistence claims in real Desktop (see the `gh-review-persistence-verify` skill).
+Web-host limitation: draft persistence does not work in the Rune web host, and per-file review statuses may reset on reload. See [Notes and limitations](#notes-and-limitations) and the `gh-review-persistence-verify` skill; verify persistence claims in real Desktop.
 
 ### Desktop-only development commands
 
@@ -133,7 +133,7 @@ opencode-desktop --plugin-hot
 Useful commands while developing in Desktop:
 
 - `opencode-desktop --plugin-index` prints loaded plugins, their source, state, and contributions.
-- **Settings → Extensions → Plugins** has **Reload** and a switch that turns the GUI off.
+- **Settings → Extensions → Plugins** should list `gh-review` with its state and capabilities, and has **Reload** and a switch that turns the GUI off. If it is missing, check the global config file Desktop's local server reads and that `gui/plugin.toml` exists.
 - Saving changes under `gui/` reloads the GUI in place when `--plugin-hot` is active. Server changes (`src/index.ts`, `src/server/*`, `src/rpc.ts`) still need the server to reload/restart.
 
 Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file changes the trust hash and makes OpenCode ask for approval again.

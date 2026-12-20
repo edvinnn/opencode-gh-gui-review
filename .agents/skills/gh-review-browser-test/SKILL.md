@@ -11,7 +11,8 @@ Use this when changing this repository's GUI or server code and you need to veri
 
 - Run the local checks from `AGENTS.md` and confirm `gh auth status` succeeds in the server environment.
 - Record the original contents of `~/.config/opencode/opencode.jsonc` so you can restore it during cleanup.
-- Connect the browse tool with `opencode pair` (one-time link, valid for about 5 minutes; re-run if expired). The sandbox has no `opencode-desktop`; use the CLI/web workflow below.
+- Connect the browse tool with `opencode pair` (one-time link, valid for about 5 minutes; re-run if expired).
+- **Sandbox specifics:** in the verified 2.6.6 sandbox only `opencode` v2.6.6 is installed (no `opencode-desktop`), and the background service is `opencode serve --service` on `127.0.0.1:49374` (restart guidance is in `AGENTS.md`). On other hosts, discover the server/version with `opencode --version`, `opencode debug config`, and `opencode debug paths`.
 
 ## 2. Load and approve the plugin
 
@@ -28,7 +29,7 @@ Use this when changing this repository's GUI or server code and you need to veri
 
 2. Let the server/config watcher pick up the change, or reload the page. Check `opencode plugin list`; it should show `gh-review local <absolute-path>`. For diagnostics use `opencode plugin list --builtin` and `opencode debug config`; for a browserless sanity check see the `gh-review-rpc-smoke` skill.
 3. In the Rune web UI, first load shows the approval dialog **Enable plugin "GitHub Pull Request Review"?** with an **Enable** button. Click **Enable** using canvas coordinates (section 3). The trust entry lives in localStorage under a key starting `rune.plugin_trust:srv:...`.
-4. Approval is tied to the SHA-256 of the plugin files. Editing `gui/plugin.toml` or GUI JS changes the trust hash and asks for approval again; re-approve after such edits. GUI changes can be picked up on page reload; server changes under `src/` need the server reloaded/restarted (in this sandbox `systemctl --user restart opencode`).
+4. Approval is tied to the SHA-256 of the plugin files. Editing `gui/plugin.toml` or GUI JS changes the trust hash and asks for approval again; re-approve after such edits. GUI changes can be picked up on page reload; server changes under `src/` need the server reloaded/restarted (see `AGENTS.md` for restart guidance).
 
 If the plugin is missing or the dialog does not appear, verify the config path and `gui/plugin.toml`, check `opencode plugin list`, then reload the page.
 
@@ -45,7 +46,17 @@ The OpenCode/Rune UI is rendered on a `<canvas>` with a transparent accessibilit
 
 ## 4. Open a PR session in the worktree
 
-The plugin runs `gh` in `session.directory`, so use a worktree checked out on the PR branch (for example a throwaway test branch with an open PR). A session in `/home/edvin` or on another branch cannot see the PR.
+The plugin runs `gh` in `session.directory`, so use a worktree checked out on the PR branch. A session in `/home/edvin` or on another branch cannot see the PR.
+
+For read-only checks you can reuse the existing test PR #22 branch/worktree. For write actions, create a throwaway PR from a scratch branch/worktree, for example:
+
+```sh
+git worktree add /tmp/gh-review-test -b test/gh-review-<suffix> origin/main
+cd /tmp/gh-review-test
+# make a small commit so the PR has a diff, then:
+git push -u origin HEAD
+gh pr create --fill --base main
+```
 
 1. In the UI choose **Choose project → Add project**.
 2. Type the absolute worktree path into the folder path field and press Enter.

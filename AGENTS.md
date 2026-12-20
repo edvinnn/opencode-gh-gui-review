@@ -10,7 +10,7 @@ Key paths:
 - `src/rpc.ts` — shared Zod schemas and typed RPC contract (`gh-review`).
 - `src/server/` — `gh` CLI runner and GitHub service (PR summary/files/threads/conversation, review submissions, replies, resolve, comments).
 - `gui/plugin.toml` — Psychoscript GUI manifest (`id = "gh-review"`, contract `1.22`, `capabilities = ["server-rpc"]`).
-- `gui/` — GUI plugin JavaScript (`init.js` composition root, `actions.js`, `render-*.js`, `state.js`, `diff.js`, `draft-storage.js`, etc.).
+- `gui/` — GUI plugin JavaScript (`init.js`, `actions.js`, `render-*.js`, and state/diff/storage helpers).
 - `tests/` — Vitest unit tests, including pure GUI helpers and the line-selection state machine loaded as CommonJS.
 - `.agents/skills/` — task-specific workflows; see the skills index below.
 - `README.md` — user/install/usage documentation and known limitations.
@@ -30,10 +30,10 @@ Keep the strict GUI typecheck passing, and add or update Vitest coverage for pur
 ## OpenCode environment
 
 - This plugin targets OpenCode Desktop 2.6.4+ (GUI contract 1.22) and can also be loaded in the OpenCode 2.6.6+ web/CLI host (`opencode serve` + Rune web UI) for development and testing.
-- In this sandbox only `opencode` v2.6.6 is installed; there is no `opencode-desktop` binary. README commands using `opencode-desktop --plugin-dir`, `--plugin-hot`, and `--plugin-index` are **Desktop-only** and unavailable here.
-- The background server is `opencode serve --service` on `127.0.0.1:49374` (systemd-managed; restart with `systemctl --user restart opencode`, never `opencode service restart`).
-- The GUI plugin is loaded by adding this repository's absolute path to the `plugins` array in the global `~/.config/opencode/opencode.jsonc`. Check `opencode plugin list` (should show `gh-review local <path>`), `opencode plugin list --builtin`, and `opencode debug config` for diagnostics.
+- README commands using `opencode-desktop --plugin-dir`, `--plugin-hot`, and `--plugin-index` are **Desktop-only**; CLI/web environments use `opencode` commands instead.
+- The GUI plugin is loaded by adding this repository's absolute path to the `plugins` array in the global `~/.config/opencode/opencode.jsonc`. Check `opencode plugin list` (should show `gh-review local <path>`), `opencode plugin list --builtin`, and `opencode debug config` for diagnostics. Use `opencode --version` and `opencode debug paths` to discover host/version details.
 - `opencode pair` prints one-time browser connect links (valid for about 5 minutes) for the Rune web UI / browse tool.
+- Restart the background server with its normal service manager after config or `src/` changes (in the systemd sandbox: `systemctl --user restart opencode`, never `opencode service restart`).
 
 ## Skills
 

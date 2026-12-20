@@ -24,7 +24,12 @@ In the 2.6.4 SDK (GUI contract 1.22), `App.ReadDataFileAsync` and `App.WriteData
 1. Use a throwaway PR/worktree. Do not submit a review or post comments if you are only testing persistence.
 2. In the **Files** tab, add a single-line draft (and optionally a multi-line draft) and set a per-file review status on one file. Wait more than 400 ms for the debounced draft write.
 3. Reload the page/window (web) or reload the window/plugin and restart the app (Desktop), then observe whether drafts and file statuses survive.
-4. **Desktop:** locate the plugin's confined data directory (use OpenCode's data paths / `opencode debug paths` as a starting point) and inspect `drafts.json` (plaintext) to confirm the write; then verify restoration after a restart. **Web:** confirm no draft file is expected and optionally inspect localStorage for the Store value while expecting drafts to be lost.
+4. **Desktop:** locate the plugin's confined data directory and inspect `drafts.json` (plaintext) to confirm the write; then verify restoration after a restart. For example:
+   ```sh
+   opencode debug paths   # confirm the data root
+   find ~/.local/share/opencode -name drafts.json 2>/dev/null
+   ```
+   **Web:** confirm no draft file is expected and optionally inspect localStorage entries for the persisted `fileReviewStatuses` Store value while expecting drafts to be lost.
 5. Clean up drafts, reset per-file statuses, and restore any config changes.
 
 ## Reporting
