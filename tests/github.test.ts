@@ -179,6 +179,77 @@ describe("GitHubService.summary", () => {
     }
   })
 
+  it("maps missing, non-directory, and unreadable session directories to invalid-directory", async () => {
+    const cases: Array<[GhResult, string]> = [
+      [
+        { stdout: "", stderr: "", exitCode: null, spawnError: "ENOENT", cwd: "/missing", cwdError: "missing" },
+        "does not exist",
+      ],
+      [
+        { stdout: "", stderr: "", exitCode: null, spawnError: "ENOTDIR", cwd: "/file", cwdError: "not-directory" },
+        "not a directory",
+      ],
+      [
+        { stdout: "", stderr: "", exitCode: null, spawnError: "EACCES", cwd: "/locked", cwdError: "unreadable" },
+        "not readable",
+      ],
+      [
+        {
+          stdout: "",
+          stderr: "",
+          exitCode: null,
+          spawnError: "ENOENT",
+          spawnErrorSyscall: "chdir",
+          spawnErrorPath: "/missing",
+        },
+        "does not exist",
+      ],
+      [
+        {
+          stdout: "",
+          stderr: "",
+          exitCode: null,
+          spawnError: "ENOENT",
+          cwd: "/repo",
+          spawnErrorPath: "/repo",
+        },
+        "does not exist",
+      ],
+    ]
+    for (const [result, expectedMessage] of cases) {
+      const service = createGitHubService(new FakeRunner(() => result))
+      const summary = await service.summary("/repo")
+      expect(summary.ok).toBe(false)
+      if (summary.ok) continue
+      expect(summary.error.code).toBe("invalid-directory")
+      expect(summary.error.message).toContain(expectedMessage)
+      expect(summary.error.hint).toContain("directory")
+      expect(summary.error.hint).not.toContain("cli.github.com")
+    }
+  })
+
+  it("keeps missing gh distinct from invalid directories", async () => {
+    const service = createGitHubService(
+      new FakeRunner(() => ({ stdout: "", stderr: "", exitCode: null, spawnError: "ENOENT" })),
+    )
+    const result = await service.summary("/repo")
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe("gh-missing")
+    expect(result.error.hint).toContain("cli.github.com")
+  })
+
+  it("does not classify an unrelated ENOTDIR spawn error as a directory failure", async () => {
+    const service = createGitHubService(
+      new FakeRunner(() => ({ stdout: "", stderr: "", exitCode: null, spawnError: "ENOTDIR" })),
+    )
+    const result = await service.summary("/repo")
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe("unknown")
+    expect(result.error.message).toContain("ENOTDIR")
+  })
+
   it("keeps the branch name in the no-PR message", async () => {
     const service = createGitHubService(
       new FakeRunner(() => fail('no pull requests found for branch "feature/none"\n')),

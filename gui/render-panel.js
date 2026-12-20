@@ -68,6 +68,10 @@ function createPanelRenderer(options) {
                 title = "GitHub CLI is not signed in";
                 icon = "github";
                 break;
+            case "invalid-directory":
+                title = "Session directory unavailable";
+                icon = "folder";
+                break;
             case "not-git":
                 title = "Not a git repository";
                 icon = "branch";

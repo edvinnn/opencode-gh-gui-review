@@ -32,7 +32,7 @@ opencode api POST /api/rpc/gh-review/conversation \
   -d '{"input":{"directory":"/absolute/path/to/worktree","number":22}}'
 ```
 
-A successful response is JSON with `"ok": true` and the payload (`pr` for `summary`, `files`, `threads`, `comments`/`reviews` for `conversation`). Failures are returned as `"ok": false` with an `error` object containing `code`, `message`, and `hint` (`gh-missing`, `unauthenticated`, `not-git`, `no-pr`, `not-found`, `timeout`, `api`, or `unknown`). Confirm the PR number/title from `summary` before passing `number` to the other methods.
+A successful response is JSON with `"ok": true` and the payload (`pr` for `summary`, `files`, `threads`, `comments`/`reviews` for `conversation`). Failures are returned as `"ok": false` with an `error` object containing `code`, `message`, and `hint` (`gh-missing`, `unauthenticated`, `invalid-directory`, `not-git`, `no-pr`, `not-found`, `timeout`, `api`, or `unknown`). Confirm the PR number/title from `summary` before passing `number` to the other methods.
 
 ## Mutation RPCs (real GitHub writes)
 
@@ -40,6 +40,7 @@ A successful response is JSON with `"ok": true` and the payload (`pr` for `summa
 
 ## Troubleshooting
 
+- `invalid-directory`: the session directory is missing, not a directory, or unreadable by the server; check the path and permissions on the server.
 - `no-pr` / `not-git`: wrong directory or branch; check `git -C <dir> branch --show-current` and `gh pr view` from that directory.
 - `gh-missing` / `unauthenticated`: install `gh` and run `gh auth login` in the server environment.
 - RPC route missing or plugin absent: re-check `opencode plugin list`, `opencode debug config`, and server logs; reload/restart the server after config or `src/` changes.
