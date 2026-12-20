@@ -91,7 +91,11 @@ npm test           # unit tests (diff parser, line selection state machine, GitH
 npm run typecheck  # server TS + strict-checked GUI JS against the 2.6 contract
 ```
 
-For repository agent instructions and a step-by-step browser test workflow, see [`AGENTS.md`](AGENTS.md) and the reusable [`.agents/skills/gh-review-browser-test/SKILL.md`](.agents/skills/gh-review-browser-test/SKILL.md) skill.
+For repository agent instructions and task-specific workflows, see [`AGENTS.md`](AGENTS.md) and the skills under `.agents/skills/`:
+
+- [`.agents/skills/gh-review-browser-test/SKILL.md`](.agents/skills/gh-review-browser-test/SKILL.md) — end-to-end browser testing in the OpenCode web/Rune UI (approval, PR session, canvas interaction, UI checklist, cleanup).
+- [`.agents/skills/gh-review-rpc-smoke/SKILL.md`](.agents/skills/gh-review-rpc-smoke/SKILL.md) — headless RPC and config smoke tests without a browser.
+- [`.agents/skills/gh-review-persistence-verify/SKILL.md`](.agents/skills/gh-review-persistence-verify/SKILL.md) — verifying draft and per-file status persistence, including web/Desktop host limitations.
 
 ### OpenCode 2.6.6 web/CLI workflow
 
@@ -108,7 +112,7 @@ In environments without OpenCode Desktop (for example an OpenCode 2.6.6 CLI/web 
 
 5. The session directory must be a worktree checked out on the PR branch, because the server runs `gh` in `session.directory`. Selecting a project alone does not create an active session; create a session in the worktree before expecting the composer PR pill.
 
-Web-host limitations: `App.ReadDataFileAsync` / `App.WriteDataFileAsync` are annotated `@platform desktop` in the 2.6.4 SDK (contract 1.22), so `drafts.json` persistence does not work in the web host (no draft file appears; drafts vanish on reload). Per-file review statuses may also reset on reload in web even though localStorage has the persisted `Store.Value`. Do not assume reload persistence passes in web mode; verify persistence claims in real Desktop.
+Web-host limitations: `App.ReadDataFileAsync` / `App.WriteDataFileAsync` are annotated `@platform desktop` in the 2.6.4 SDK (contract 1.22), so `drafts.json` persistence does not work in the web host (no draft file appears; drafts vanish on reload). Per-file review statuses may also reset on reload in web even though localStorage has the persisted `Store.Value`. Do not assume reload persistence passes in web mode; verify persistence claims in real Desktop (see the `gh-review-persistence-verify` skill).
 
 ### Desktop-only development commands
 

@@ -1,19 +1,17 @@
 ---
 name: gh-review-browser-test
-description: Run and browser-test the opencode-gh-gui-review GUI plugin in OpenCode 2.6.x web/CLI (Rune canvas UI), including setup, plugin loading/approval, opening a PR worktree session, testing the PR panel/diff/actions, and cleaning up.
+description: Run and browser-test the opencode-gh-gui-review GUI plugin in OpenCode 2.6.x web/CLI (Rune canvas UI), including plugin approval, opening a PR worktree session, testing the PR panel/diff/actions, and cleanup.
 ---
 
 # Browser-testing the gh-review GUI plugin
 
-Use this when changing this repository's GUI or server code and you need to verify the plugin in a real OpenCode UI. This workflow was verified against OpenCode v2.6.6 using `opencode serve --service`, the Rune web UI, and the browse tool. Load the browse skill (`browse:browse`) before driving the browser.
+Use this when changing this repository's GUI or server code and you need to verify the plugin in a real OpenCode UI. See `AGENTS.md` for repo setup, local checks, and environment basics. Load the browse skill (`browse:browse`) before driving the browser.
 
-## 1. Environment and setup
+## 1. Preconditions
 
-- Confirm the binary and version: `opencode --version` (v2.6.6 in this sandbox). There is no `opencode-desktop` binary here; README commands using `opencode-desktop --plugin-dir`, `--plugin-hot`, and `--plugin-index` are **Desktop-only** — do not invoke them in a CLI/web environment.
-- The background server is `opencode serve --service`, listening on `127.0.0.1:49374` in this sandbox. In this sandbox it is systemd-managed: restart with `systemctl --user restart opencode`, never `opencode service restart`. `opencode debug config` shows config sources; `opencode plugin list --builtin` lists plugins including built-ins.
-- Ensure `gh` is installed and authenticated (`gh auth status`) in the server environment. Run repo checks before browser testing: `npm install` only if `node_modules` is missing, then `npm test` and `npm run typecheck`.
-- Record the original contents of `~/.config/opencode/opencode.jsonc` before editing so you can restore it during cleanup.
-- Connect the browse tool with `opencode pair`. It prints one-time connect links valid for about 5 minutes; open the link in the browse tool. Re-run `opencode pair` if it expires.
+- Run the local checks from `AGENTS.md` and confirm `gh auth status` succeeds in the server environment.
+- Record the original contents of `~/.config/opencode/opencode.jsonc` so you can restore it during cleanup.
+- Connect the browse tool with `opencode pair` (one-time link, valid for about 5 minutes; re-run if expired). The sandbox has no `opencode-desktop`; use the CLI/web workflow below.
 
 ## 2. Load and approve the plugin
 
@@ -28,11 +26,11 @@ Use this when changing this repository's GUI or server code and you need to veri
    }
    ```
 
-2. Let the server/config watcher pick up the change, or reload the page. Check `opencode plugin list`; it should show `gh-review local <absolute-path>`.
-3. In the Rune web UI, the first load shows the approval dialog **Enable plugin "GitHub Pull Request Review"?** with an **Enable** button. Click **Enable** using canvas coordinates (see section 3). The trust entry lives in localStorage under a key starting `rune.plugin_trust:srv:...`.
-4. Approval is tied to the SHA-256 of the plugin files. Editing `gui/plugin.toml` or GUI JS changes the trust hash and asks for approval again. Re-approve after such edits. GUI changes can be picked up on page reload; server changes under `src/` need the server reloaded/restarted (in this sandbox `systemctl --user restart opencode`).
+2. Let the server/config watcher pick up the change, or reload the page. Check `opencode plugin list`; it should show `gh-review local <absolute-path>`. For diagnostics use `opencode plugin list --builtin` and `opencode debug config`; for a browserless sanity check see the `gh-review-rpc-smoke` skill.
+3. In the Rune web UI, first load shows the approval dialog **Enable plugin "GitHub Pull Request Review"?** with an **Enable** button. Click **Enable** using canvas coordinates (section 3). The trust entry lives in localStorage under a key starting `rune.plugin_trust:srv:...`.
+4. Approval is tied to the SHA-256 of the plugin files. Editing `gui/plugin.toml` or GUI JS changes the trust hash and asks for approval again; re-approve after such edits. GUI changes can be picked up on page reload; server changes under `src/` need the server reloaded/restarted (in this sandbox `systemctl --user restart opencode`).
 
-If the plugin is missing or the dialog does not appear, check `opencode plugin list`, `opencode plugin list --builtin`, and `opencode debug config`, then reload the page.
+If the plugin is missing or the dialog does not appear, verify the config path and `gui/plugin.toml`, check `opencode plugin list`, then reload the page.
 
 ## 3. Rune canvas + browse tool interaction
 
@@ -42,27 +40,18 @@ The OpenCode/Rune UI is rendered on a `<canvas>` with a transparent accessibilit
 - For each control, read its `getBoundingClientRect()` via eval and click its center x/y with the browse click tool. Match the accessible node by its snapshot ref or aria-label/text, then compute `{ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }`.
 - Text fields are hidden textareas. Click/focus the field (by coordinates), then type real key events with `type`/`press`; do not rely on DOM value assignment.
 - Verify each action with a fresh snapshot or screenshot. The first click or hover after a re-render can be swallowed — hover then click, or retry after checking state.
-- Clear the Files tab filter with repeated Backspace rather than a single Ctrl+A+Backspace.
+- Clear the Files tab filter with repeated Backspace rather than a single Ctrl+A/Backspace.
 - Drags, open menus, and dialogs can swallow the next click; verify the new state before clicking again.
 
 ## 4. Open a PR session in the worktree
 
-The plugin runs `gh` on the server in `session.directory`. The session directory must be a git worktree checked out on the PR branch (for example a throwaway test branch with an open PR). A session in `/home/edvin` or on another branch cannot see the PR.
+The plugin runs `gh` in `session.directory`, so use a worktree checked out on the PR branch (for example a throwaway test branch with an open PR). A session in `/home/edvin` or on another branch cannot see the PR.
 
 1. In the UI choose **Choose project → Add project**.
 2. Type the absolute worktree path into the folder path field and press Enter.
 3. Click **Select folder**. Selecting a project does **not** create an active session.
 4. Create a new session in that project/worktree (for example, send a tiny prompt) so a real session exists. The composer PR pill only appears once a real session exists and its directory is on a branch with an open PR.
 5. Click the composer pill → **Open pull request review**. Alternatives: side panel **+** → **Pull request**; session row context menu → **Pull request**; composer **+** menu → **Open pull request review**; command palette → **Open pull request review**; or type `/pr` in the composer.
-
-Optional no-browser smoke test before touching the UI:
-
-```sh
-opencode api POST /api/rpc/gh-review/summary \
-  -d '{"input":{"directory":"/absolute/path/to/worktree"}}'
-```
-
-The `{"input": ...}` wrapper is required. Confirm `ok: true` and the expected PR number/title.
 
 ## 5. Test checklist
 
@@ -76,7 +65,7 @@ Exercise reads first, then writes only on a throwaway PR.
 - **Conversation:** PR description, review events, issue comments; posting a conversation comment; replying to a thread; resolve/unresolve. **Ask agent about this comment** and thread **Ask agent** insert a prompt into the composer without sending it.
 - **Checks/Commits:** verify rows and external links. **Ask agent to review** inserts a prompt into the composer without sending it.
 - **Open in Review tab:** opens the built-in Review panel on the **Git changes** scope. On a clean worktree with only committed PR branch changes it shows "No changed files" instead of the PR diff (known limitation); use the plugin's **Files** tab for committed PR review.
-- **Persistence caveat on web/Rune:** `App.ReadDataFileAsync` / `App.WriteDataFileAsync` are annotated `@platform desktop` in the 2.6.4 SDK (contract 1.22), so `drafts.json` persistence does not work in the web host (no draft file appears; drafts vanish on reload). Per-file review statuses may also reset on reload in web even though localStorage holds the persisted `Store.Value`. Do not treat these as plugin regressions in web; verify persistence claims in real Desktop.
+- **Persistence checks:** do not judge reload persistence from the web UI alone; see the `gh-review-persistence-verify` skill for expected web/Rune vs Desktop behavior.
 
 ### Safety for write actions
 
