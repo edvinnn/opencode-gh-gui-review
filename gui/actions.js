@@ -17,6 +17,7 @@
 
 const format = require("./format");
 const fileReview = require("./file-review");
+const reviewTab = require("./review-tab");
 
 /**
  * @param {{
@@ -56,6 +57,7 @@ function createActions(options) {
 
     /** @type {{ sessionId: string, path: string } | null} */
     let pendingReviewFocus = null;
+    let reviewTabHintShown = false;
 
     /** @param {Scope} scope @param {string} prompt */
     function askAgent(scope, prompt) {
@@ -417,6 +419,12 @@ function createActions(options) {
         pendingReviewFocus = { sessionId, path: file.path };
         Layout.OpenPanel("review:changes", { sessionId });
         applyPendingReviewFocus();
+        // The built-in Review tab defaults to its uncommitted Git changes scope and
+        // `review.changes` has no scope setter; tell the user once how to see branch changes.
+        if (!reviewTabHintShown) {
+            reviewTabHintShown = true;
+            Toast.Info(reviewTab.REVIEW_TAB_HINT_TITLE, reviewTab.REVIEW_TAB_HINT_BODY);
+        }
     }
 
     /** @param {Scope} scope @param {string} path */
