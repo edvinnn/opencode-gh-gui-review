@@ -27,6 +27,10 @@ npm run typecheck  # server TS + strict-checked GUI JS against the 2.6 contract
 
 Keep the strict GUI typecheck passing, and add or update Vitest coverage for pure helpers where practical. Do not change plugin source for documentation-only work unless strictly necessary. Keep `README.md`, `AGENTS.md`, and the relevant skill in sync when behavior or workflow changes.
 
+## Pull requests
+
+- Pull requests that change the UI (anything under `gui/`) must include screenshot or image evidence in the PR description demonstrating the changed UI. Capture the relevant before/after or updated behavior in the running OpenCode host and attach the image(s) to the PR description.
+
 ## OpenCode environment
 
 - This plugin targets OpenCode Desktop 2.6.4+ (GUI contract 1.22) and can also be loaded in the OpenCode 2.6.6+ web/CLI host (`opencode serve` + Rune web UI) for development and testing.
