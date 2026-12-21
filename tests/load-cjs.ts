@@ -3,7 +3,7 @@ import path from "node:path"
 import vm from "node:vm"
 
 /** Loads a CommonJS plugin file in tests even though the package is "type": "module". */
-export function loadCjs<T = any>(relativeFile: string): T {
+export function loadCjs<T = any>(relativeFile: string, mocks: Record<string, any> = {}): T {
   const cache = new Map<string, { exports: any }>()
 
   function load(filename: string): any {
@@ -19,6 +19,7 @@ export function loadCjs<T = any>(relativeFile: string): T {
       { filename: absolute },
     )
     const localRequire = (specifier: string) => {
+      if (Object.prototype.hasOwnProperty.call(mocks, specifier)) return mocks[specifier]
       if (!specifier.startsWith(".")) throw new Error(`Unsupported test require: ${specifier}`)
       const target = specifier.endsWith(".js") ? specifier : `${specifier}.js`
       return load(path.resolve(path.dirname(absolute), target))

@@ -144,7 +144,7 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
 2. The composer pill shows `#<number> <title>` (with a red/warning tone when checks fail or are pending).
 3. Open the full panel any of these ways:
    - Click the composer pill → **Open pull request review**.
-   - Side panel **+** menu → **Pull request**.
+   - Side panel **+** menu or built-in New tab view → **Pull request**.
    - Session row context menu → **Pull request**, or the composer **+** menu → **Open pull request review**.
    - Command palette → **Open pull request review** (default keybind `Ctrl/Cmd+Alt+P`, changeable in Settings → Shortcuts).
    - Type `/pr` in the composer.

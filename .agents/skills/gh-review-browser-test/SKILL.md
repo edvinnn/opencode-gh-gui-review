@@ -62,7 +62,7 @@ gh pr create --fill --base main
 2. Type the absolute worktree path into the folder path field and press Enter.
 3. Click **Select folder**. Selecting a project does **not** create an active session.
 4. Create a new session in that project/worktree (for example, send a tiny prompt) so a real session exists. The composer PR pill only appears once a real session exists and its directory is on a branch with an open PR.
-5. Click the composer pill → **Open pull request review**. Alternatives: side panel **+** → **Pull request**; session row context menu → **Pull request**; composer **+** menu → **Open pull request review**; command palette → **Open pull request review**; or type `/pr` in the composer.
+5. Click the composer pill → **Open pull request review**. Alternatives: side panel **+** menu or built-in New tab view → **Pull request**; session row context menu → **Pull request**; composer **+** menu → **Open pull request review**; command palette → **Open pull request review**; or type `/pr` in the composer.
 
 ## 5. Test checklist
 

@@ -221,7 +221,6 @@ module.exports = plugin.defineWindow((ctx) => {
         icon: "github",
         order: 25,
         wide: true,
-        launcher: false,
         mobile: {
             title: "Pull request",
             order: 25,
