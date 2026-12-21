@@ -7,7 +7,7 @@ A local GUI plugin for OpenCode Desktop that adds a full GitHub pull request rev
 
 ## Features
 
-- **Composer pill**: shows the current branch's PR (`#number title`) with check status; click for actions or to open the review panel.
+- **Composer pill**: shows the current branch's PR (`#number title`) with check status; its menu offers **Ask agent to review** (pastes the review prompt into the composer without sending, so it can be used to start a new session), **Open pull request review**, and **Open on GitHub**.
 - **Pull request panel** (side panel tab):
   - **Header**: PR number, title, state (open/draft/merged/closed), conflicts, author, `head → base` branches, fork badge, size/commit stats, check summary, review decision, labels, reviewers, refresh, open on GitHub.
   - **Files tab**:
@@ -21,7 +21,7 @@ A local GUI plugin for OpenCode Desktop that adds a full GitHub pull request rev
   - **Checks tab**: check runs and statuses with links to details.
   - **Commits tab**: commits in the PR with links to GitHub.
   - **Review dialog**: submit `Comment`, `Approve`, or `Request changes` reviews, with an optional summary body and all pending inline comment drafts attached in one GitHub review call.
-- **Agent actions**: "Ask agent to review" and "Ask agent" on threads/comments insert a compact PR/thread summary prompt into the composer (it does not auto-send). The prompt steers the agent to fetch the full PR details itself with the `gh` CLI (`gh pr view`, `gh pr diff`, `gh api ...`).
+- **Agent actions**: **Ask agent to review** (in the panel header and the composer pill menu) and **Ask agent** on threads/comments insert a compact PR/thread summary prompt into the composer (it does not auto-send). The prompt steers the agent to fetch the full PR details itself with the `gh` CLI (`gh pr view`, `gh pr diff`, `gh api ...`).
 - Uses the local `gh` CLI for all GitHub access. Works with GitHub.com and GitHub Enterprise hosts that `gh` is configured for.
 
 ## Requirements
@@ -150,7 +150,7 @@ Note that outside `--plugin-dir`, any change to `plugin.toml` or a `*.js` file c
    - Type `/pr` in the composer.
 4. In **Files**, click a line's `+` button (appears on hover in the gutter) to add an inline comment draft, or click and drag from the `+` button to select a multi-line range, then click **Add review comment**. Click **Submit review** in the header to submit a `Comment`, `Approve`, or `Request changes` review with your drafts.
 5. Use **Reply**, **Resolve/Unresolve**, and the conversation composer to interact with existing PR discussions.
-6. Use **Ask agent to review** or **Ask agent** in a thread/comment to put a prompt into the composer; edit it if you like and press Enter. The agent is told to run `gh` itself for the full PR data.
+6. Use **Ask agent to review** (from the panel header or the composer pill menu) or **Ask agent** in a thread/comment to put a prompt into the composer; edit it if you like and press Enter. The agent is told to run `gh` itself for the full PR data. The pill menu option lets you paste the review prompt before opening the panel, including in a new session.
 
 ## Notes and limitations
 

@@ -11,6 +11,7 @@ const ui = require("@opencode/ui");
 /** @typedef {import("./types").Scope} Scope */
 
 const format = require("./format");
+const prompts = require("./prompts");
 const { createState } = require("./state");
 const { createUiState } = require("./ui-state");
 const { createEditors } = require("./editors");
@@ -361,6 +362,23 @@ module.exports = plugin.defineWindow((ctx) => {
                             wrap: true,
                         }),
                         ui.divider(),
+                        ui.button({
+                            key: "gh-review-pill-ask",
+                            text: "Ask agent to review",
+                            icon: "prompt",
+                            w: "full",
+                            size: "small",
+                            variant: "ghost",
+                            onPress: view.Handler(() => {
+                                Popover.Close();
+                                const review = state.reviewFor(scope);
+                                const unresolvedCount =
+                                    review && review.loaded && !review.threadsError
+                                        ? review.threads.filter((thread) => !thread.isResolved).length
+                                        : undefined;
+                                actions.askAgent(scope, prompts.buildReviewPrompt(pr, unresolvedCount));
+                            }),
+                        }),
                         ui.button({
                             key: "gh-review-pill-open",
                             text: "Open pull request review",

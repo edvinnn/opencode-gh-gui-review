@@ -50,6 +50,62 @@ function fixture(summary: any, draftKeys: string[]) {
   return { actions, cleared, editors }
 }
 
+describe("askAgent", () => {
+  function fixture(existingText: string) {
+    const calls: any[][] = []
+    const actions = createActions({
+      state: {},
+      notify: () => {},
+      callRpc: async () => ({}),
+      System: {},
+      Dialog: {},
+      Toast: {
+        Info: (title: string, description?: string) => calls.push(["toast", title, description]),
+      },
+      Layout: {},
+      Composer: {
+        Text: () => existingText,
+        SetText: (text: string) => calls.push(["setText", text]),
+        Focus: () => calls.push(["focus"]),
+      },
+      Menu: {},
+      changesLive: {
+        Changed: {
+          Connect: () => ({ Connected: true, Disconnect: () => {} }),
+        },
+      },
+      fileReviewStore: { Get: () => ({}) },
+      editors: {
+        replyEditors: new Map(),
+        draftEditors: new Map(),
+        inlineEditors: new Map(),
+        inline: () => null,
+        setInline: () => {},
+      },
+      interaction: { pruneSelection: () => {} },
+      uiState: { threadUiById: new Map() },
+      reviewDialog: {},
+    })
+    return { actions, calls }
+  }
+
+  it("appends the prompt to existing composer text and focuses without sending", () => {
+    const f = fixture("Draft message")
+    f.actions.askAgent({ serverId: "srv", directory: "/repo" }, "Review PR #42")
+    expect(f.calls).toEqual([
+      ["setText", "Draft message\n\nReview PR #42"],
+      ["focus"],
+      ["toast", "Prompt added to the composer", "Review it and press Enter to send."],
+    ])
+  })
+
+  it("replaces an empty composer with the prompt", () => {
+    const f = fixture("   ")
+    f.actions.askAgent({ serverId: "srv", directory: "/repo" }, "Review PR #42")
+    expect(f.calls[0]).toEqual(["setText", "Review PR #42"])
+  })
+})
+
 describe("prune draft preservation", () => {
   it("keeps drafts and draft editors when the summary has no PR", () => {
     const f = fixture({ pr: null, error: { code: "timeout" } }, ["srv\n/repo\n7"])
