@@ -3,5 +3,4 @@ id = "gh-review"
 name = "GitHub Pull Request Review"
 version = "0.2.0"
 contract = "1.22"
-description = "Review the current branch's GitHub pull request in OpenCode Desktop"
 capabilities = ["server-rpc"]
