@@ -3,7 +3,7 @@ import type { PrSummary, ReviewThread } from "../src/rpc"
 import { loadCjs } from "./load-cjs"
 
 const { buildReviewPrompt, buildThreadPrompt } = loadCjs<{
-  buildReviewPrompt: (pr: PrSummary, unresolvedThreads: number) => string
+  buildReviewPrompt: (pr: PrSummary, unresolvedThreads?: number) => string
   buildThreadPrompt: (pr: PrSummary, thread: ReviewThread) => string
 }>("gui/prompts.js")
 
@@ -85,6 +85,12 @@ describe("composer prompts", () => {
     expect(prompt).toContain("Review threads: 2 unresolved")
     expect(prompt).toContain("gh pr view 42 --repo acme/widget")
     expect(prompt).toContain("gh pr diff 42 --repo acme/widget")
+  })
+
+  it("omits the review threads line when the unresolved count is unknown", () => {
+    const prompt = buildReviewPrompt(pr)
+    expect(prompt).not.toContain("Review threads:")
+    expect(prompt).toContain("Please review pull request #42")
   })
 
   it("builds a thread prompt with location and comments", () => {
