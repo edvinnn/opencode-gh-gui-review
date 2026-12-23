@@ -17,7 +17,6 @@
 
 const format = require("./format");
 const fileReview = require("./file-review");
-const reviewTab = require("./review-tab");
 
 /**
  * @param {{
@@ -30,7 +29,6 @@ const reviewTab = require("./review-tab");
  *   Layout: LayoutService,
  *   Composer: ComposerService,
  *   Menu: MenuService,
- *   changesLive: Live<any>,
  *   fileReviewStore: StoreValue<FileReviewMap>,
  *   editors: EditorsApi,
  *   interaction: InteractionApi,
@@ -48,16 +46,11 @@ function createActions(options) {
     const Layout = options.Layout;
     const Composer = options.Composer;
     const Menu = options.Menu;
-    const changesLive = options.changesLive;
     const fileReviewStore = options.fileReviewStore;
     const editors = options.editors;
     const interaction = options.interaction;
     const uiState = options.uiState;
     const reviewDialog = options.reviewDialog;
-
-    /** @type {{ sessionId: string, path: string } | null} */
-    let pendingReviewFocus = null;
-    let reviewTabHintShown = false;
 
     /** @param {Scope} scope @param {string} prompt */
     function askAgent(scope, prompt) {
@@ -402,31 +395,6 @@ function createActions(options) {
         }
     }
 
-    function applyPendingReviewFocus() {
-        if (!pendingReviewFocus || changesLive.State() !== "active") return;
-        const live = changesLive.Get();
-        if (!live) return;
-        const target = pendingReviewFocus;
-        pendingReviewFocus = null;
-        live.focus(target.sessionId, target.path);
-    }
-
-    // Opening the built-in Review panel wakes its plugin, which then provides `review.changes`.
-    changesLive.Changed.Connect(applyPendingReviewFocus);
-
-    /** @param {string} sessionId @param {PrFile} file */
-    function openInReview(sessionId, file) {
-        pendingReviewFocus = { sessionId, path: file.path };
-        Layout.OpenPanel("review:changes", { sessionId });
-        applyPendingReviewFocus();
-        // The built-in Review tab defaults to its uncommitted Git changes scope and
-        // `review.changes` has no scope setter; tell the user once how to see branch changes.
-        if (!reviewTabHintShown) {
-            reviewTabHintShown = true;
-            Toast.Info(reviewTab.REVIEW_TAB_HINT_TITLE, reviewTab.REVIEW_TAB_HINT_BODY);
-        }
-    }
-
     /** @param {Scope} scope @param {string} path */
     function selectFile(scope, path) {
         editors.setInline(null);
@@ -499,7 +467,6 @@ function createActions(options) {
         submitConversationComment,
         openReviewDialog,
         submitReview,
-        openInReview,
         selectFile,
         fileStatusFor,
         setFileStatus,

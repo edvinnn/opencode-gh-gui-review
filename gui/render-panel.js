@@ -28,7 +28,6 @@ function createPanelRenderer(options) {
     const scopeFor = options.scopeFor;
     const state = options.state;
     const changed = options.changed;
-    const changesLive = options.changesLive;
     const fileReviewStore = options.fileReviewStore;
     const I18n = options.I18n;
     const Theme = options.Theme;
@@ -165,7 +164,7 @@ function createPanelRenderer(options) {
         const activeTab = uiEntry.activeTab;
         const localeId = I18n.Locale() ? I18n.Locale().id : "";
         const themeId = Theme.Current() ? Theme.Current().id : "";
-        const version = `panel:${changed.Version()}:${props.sessionId}:${scope.serverId}:${scope.directory}:${editors.fileFilter.Version()}:${editors.commentEditor.Version()}${editors.dynamicEditorVersions()}:${changesLive.Generation()}:${localeId}:${themeId}:${props.placement}:${Math.round(props.width)}:${Math.round(props.height)}:${fileReviewStore.Version()}`;
+        const version = `panel:${changed.Version()}:${props.sessionId}:${scope.serverId}:${scope.directory}:${editors.fileFilter.Version()}:${editors.commentEditor.Version()}${editors.dynamicEditorVersions()}:${localeId}:${themeId}:${props.placement}:${Math.round(props.width)}:${Math.round(props.height)}:${fileReviewStore.Version()}`;
 
         return view.Memo("gh-review-panel", version, () => {
             const entry = /** @type {SummaryEntry | undefined} */ (state.summaryFor(scope));

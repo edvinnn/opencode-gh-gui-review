@@ -30,7 +30,6 @@ const { createPanelRenderer } = require("./render-panel");
 module.exports = plugin.defineWindow((ctx) => {
     const Sessions = ctx.GetService("Sessions");
     const Server = ctx.GetService("Server");
-    const Contracts = ctx.GetService("Contracts");
     const Layout = ctx.GetService("Layout");
     const Dialog = ctx.GetService("Dialog");
     const Toast = ctx.GetService("Toast");
@@ -44,7 +43,6 @@ module.exports = plugin.defineWindow((ctx) => {
     const App = ctx.GetService("App");
 
     const changed = ctx.CreateSignal();
-    const changesLive = Contracts.Use("review.changes");
     const fileReviewStore = Store.Value("fileReviewStatuses", {});
 
     fileReviewStore.Changed.Connect(() => {
@@ -130,7 +128,6 @@ module.exports = plugin.defineWindow((ctx) => {
         Layout,
         Composer,
         Menu,
-        changesLive,
         fileReviewStore,
         editors,
         interaction,
@@ -182,7 +179,6 @@ module.exports = plugin.defineWindow((ctx) => {
         scopeFor,
         state,
         changed,
-        changesLive,
         fileReviewStore,
         I18n,
         Theme,
